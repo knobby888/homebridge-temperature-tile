@@ -17,7 +17,8 @@ jobs:
   publish:
     permissions:
       contents: write
-    if: github.ref == 'refs/heads/main'
+      id-token: write
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || !contains(github.event.head_commit.message, '[skip stable]'))
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -26,8 +27,10 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: 22
+          node-version: 24
           registry-url: https://registry.npmjs.org
+      - name: Use OIDC-compatible npm CLI
+        run: npm install -g npm@11.21.3
       - name: Check stable version and npm release status
         id: version
         run: |
@@ -70,15 +73,7 @@ jobs:
           node -e "const p = require(process.env.RUNNER_TEMP + '/temptile-pack.json')[0]; if (p.name !== 'homebridge-temperature-tile') throw new Error('Wrong package identity'); for (const path of ['LICENSE', 'CHANGELOG.md', 'homebridge-ui/server.js', 'homebridge-ui/public/index.html', 'homebridge-ui/public/settings.js', 'homebridge-ui/public/sensor-model.js', 'homebridge-ui/public/history.js', 'dist/history.js', 'dist/sensorMatching.js']) if (!p.files.some(f => f.path === path)) throw new Error(path + ' missing from package');"
       - name: Publish only to stable latest channel
         if: steps.version.outputs.publish == 'true'
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
-        run: |
-          export NODE_AUTH_TOKEN="$(printf '%s' "${NODE_AUTH_TOKEN:-}" | tr -d '[:space:]')"
-          if [ -z "$NODE_AUTH_TOKEN" ]; then
-            echo "ERROR: NPM_TOKEN repository secret is missing."
-            exit 1
-          fi
-          npm publish --access public --tag latest
+        run: npm publish --access public --tag latest
       - name: Verify published npm tags
         run: |
           for i in $(seq 1 36); do

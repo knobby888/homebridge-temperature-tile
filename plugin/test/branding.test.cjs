@@ -1,6 +1,8 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const manifest = require('../package.json');
+const fs = require('node:fs');
+const path = require('node:path');
 const schema = require('../config.schema.json');
 const settings = require('../dist/settings.js');
 
@@ -39,4 +41,13 @@ test('package includes verification metadata, licence and no install lifecycle s
   assert.match(require('node:fs').readFileSync(require('node:path').join(__dirname, '../LICENSE'), 'utf8'), /Apache License/);
   for (const name of ['preinstall', 'install', 'postinstall']) assert.equal(Object.hasOwn(manifest.scripts, name), false);
   for (const name of ['homebridge', 'hap-nodejs']) assert.equal(Object.hasOwn(manifest.dependencies, name), false);
+});
+
+test('public documentation and npm search metadata use only Temperature Tile branding', () => {
+  for (const file of ['README.md', 'CHANGELOG.md']) {
+    const text = fs.readFileSync(path.join(__dirname, '..', file), 'utf8');
+    assert.doesNotMatch(text, /\btemp[ -]?tile\b|homebridge-temp-tile/i);
+    assert.doesNotMatch(text, /Migrating from the retired package/i);
+  }
+  assert.ok(!manifest.keywords.some(keyword => /^temp[ -]?tile$/i.test(keyword)));
 });
