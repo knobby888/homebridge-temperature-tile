@@ -74,7 +74,7 @@ You can also select a published version using Homebridge's plugin version select
 
 ### Migrating from the retired package
 
-If you are already using `homebridge-temperature-tile`, no migration is required. If replacing `homebridge-temp-tile`, back up your Homebridge configuration and accessory cache, uninstall the old plugin, install `homebridge-temperature-tile`, reuse your `TempTile` platform settings and restart. Do not run both packages together. Apple Home may treat accessories as new when the installed package identity changes; you may need to re-pin tiles. The legacy package remains available for rollback using your backup, but it will not receive new releases.
+If you are already using `homebridge-temperature-tile`, no migration is required. If replacing `homebridge-temp-tile`, back up your Homebridge configuration and accessory cache, uninstall the old plugin, install `homebridge-temperature-tile`, reuse your `TempTile` platform settings and restart. Do not run both packages together. Apple Home may treat accessories as new when the installed package identity changes; you may need to re-pin tiles. The retired package is no longer distributed from npm. Keep your Homebridge backup and any locally saved installation package if you need to recover an earlier installation.
 
 ### Startup log
 
