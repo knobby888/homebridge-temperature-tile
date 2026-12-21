@@ -1,6 +1,8 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const manifest = require('../package.json');
+const fs = require('node:fs');
+const path = require('node:path');
 const schema = require('../config.schema.json');
 const settings = require('../dist/settings.js');
 
@@ -27,4 +29,13 @@ test('Homebridge entry point registers the existing configuration alias', () => 
   const registered = [];
   entry({ registerPlatform: (...args) => registered.push(args) });
   assert.deepEqual(registered, [['TempTile', TempTilePlatform]]);
+});
+
+test('public documentation and npm search metadata use only Temperature Tile branding', () => {
+  for (const file of ['README.md', 'CHANGELOG.md']) {
+    const text = fs.readFileSync(path.join(__dirname, '..', file), 'utf8');
+    assert.doesNotMatch(text, /\btemp[ -]?tile\b|homebridge-temp-tile/i);
+    assert.doesNotMatch(text, /Migrating from the retired package/i);
+  }
+  assert.ok(!manifest.keywords.some(keyword => /^temp[ -]?tile$/i.test(keyword)));
 });

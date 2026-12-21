@@ -371,5 +371,5 @@
     }
   ],
   "customUi": true,
-  "footerDisplay": "### What’s new in Temperature Tile 1.0.7\n\n- Prevent legacy global name suffixes, including “ Temp”, from being appended. Correct cached plugin-generated names in place while preserving existing accessory identities and explicitly chosen names.\n- Simplify settings: hide Platform Name, global naming and target-temperature controls; default new configurations to Temperature Tile. Targets always mirror the latest calibrated reading, and previous fixed-target values are ignored.\n- Move Connection to the top of the native settings form and eliminate empty None options while retaining explicit No Auth.\n- Restore the native refresh and offline threshold sliders under Advanced. Default background refresh to 120 seconds for new or unconfigured installations; keep saved intervals unchanged.\n- Preserve configured sensors, source connections, humidity, local discovery, and cached thermostat services; no automatic accessory reset is required.\n- Use simple sequential beta numbering for future development, starting with 1.0.8-beta.1."
+  "footerDisplay": "### What’s new in Temperature Tile 1.0.8\n\n- Simplify public documentation and search metadata for Temperature Tile.\n- No changes to sensor polling, connections, settings or existing accessory identities."
 }
