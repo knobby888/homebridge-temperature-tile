@@ -1,5 +1,24 @@
 # Temperature Tile changelog
 
+## Unreleased
+
+- Establish the official source repository with a clean history and source-only commits, including a privacy check before validation and publication.
+
+- Prepare for Homebridge verification: add source and support metadata, bundle the Apache 2.0 licence, and correct JSON Schema required fields without changing the settings layout.
+- Keep a fresh unconfigured platform idle; catch unexpected Homebridge accessory errors and retry on the next poll without changing cached accessory identities or saved settings.
+- Validate on supported Node.js releases with Homebridge 1.x and 2.x, audit runtime dependencies, and create versioned GitHub releases after npm publication and tag verification.
+
+- Pause live settings sensor requests when the browser tab is hidden, stop on settings closure, and refresh on return. Background tile polling and on-demand history are unchanged.
+
+- Remove the retired website, its build tooling and dependencies from the repository. Retain the native Homebridge settings UI and all plugin functionality.
+- Share runtime and history sensor matching without changing existing selection rules, accessory identities or calibration. Keep the settings picker covered by regression tests.
+- Simplify release workflows, verify the history and matching files are packaged, and allow up to three minutes for npm tag propagation.
+- Update development and migration documentation for the single official package.
+
+- Add optional local temperature and humidity history for selected sensors. Enable recording under Advanced; view 24-hour, 7-day and 30-day charts, including minimum, maximum and average.
+- Record successful calibrated readings at most once per five-minute interval, without additional sensor requests. History survives restarts, shows gaps for missed readings and prunes expired daily files while recording.
+- Keep history disabled by default, use append-only local storage with no new dependencies, and isolate storage failures from existing thermostat tiles, settings and cache identities.
+
 ## 1.0.7
 
 - Prevent legacy global name suffixes, including “ Temp”, from being appended. Correct cached plugin-generated names in place while preserving existing accessory identities and explicitly chosen names.

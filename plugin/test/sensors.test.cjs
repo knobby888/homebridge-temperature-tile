@@ -168,3 +168,40 @@ test('legacy global suffix is ignored but a manually chosen name ending in Temp 
   await sourceName.platform.syncSensors();
   assert.equal(sourceName.accessory.context.displayName, 'Kitchen Temp', 'original source name is not truncated or duplicated');
 });
+
+test('empty fresh platform remains idle without creating a background poll', () => {
+  const { platform, events, logs } = setup({ sensors: [] });
+  platform.cachedAccessories.clear();
+  platform.handlers.clear();
+  events.get('didFinishLaunching')();
+  assert.equal(platform.startupTimer, undefined);
+  assert.equal(platform.pollTimer, undefined);
+  assert.ok(logs.some(log => log.message.startsWith('Startup complete: 0 active')));
+  events.get('shutdown')();
+});
+
+test('invalid entries and non-string optional display names cannot break valid existing tiles', async () => {
+  const { platform, accessory, readings, events } = setup({
+    sensors: [null, false, 'invalid', { sourceName: 'Kitchen Temp', displayName: 123 }],
+  });
+  assert.equal(platform.options.sensors.length, 1);
+  events.get('didFinishLaunching')();
+  events.get('shutdown')();
+  await platform.syncSensors();
+  assert.equal(accessory.context.displayName, 'Kitchen Temp');
+  assert.deepEqual(readings, [[20, 55, false]]);
+});
+
+test('Homebridge accessory errors are caught; the same cached tile is retried next poll', async () => {
+  const { platform, accessory, logs, removed, updates } = setup({ sensors: [{ sourceName: 'Kitchen Temp' }] });
+  const previous = platform.api.updatePlatformAccessories;
+  platform.api.updatePlatformAccessories = () => { throw new Error('temporary accessory failure'); };
+  await assert.doesNotReject(() => platform.syncSensors());
+  assert.equal(platform.syncInProgress, false);
+  assert.equal(platform.cachedAccessories.get(accessory.UUID), accessory);
+  assert.equal(removed.length, 0);
+  assert.ok(logs.some(log => log.level === 'error' && log.message.includes('will retry on the next poll')));
+  platform.api.updatePlatformAccessories = previous;
+  await platform.syncSensors();
+  assert.deepEqual(updates, [accessory]);
+});

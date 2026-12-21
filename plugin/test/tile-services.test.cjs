@@ -1,7 +1,6 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { PlatformAccessory } = require('homebridge/lib/platformAccessory');
-const hap = require('hap-nodejs');
+const { PlatformAccessory, hap } = require('./homebridge-fixture.cjs');
 const { TempTileAccessory } = require('../dist/sensorTileAccessory');
 const { PLUGIN_VERSION, HAP_FIRMWARE_VERSION } = require('../dist/settings');
 const { Service, Characteristic, uuid } = hap;

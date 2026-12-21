@@ -1,0 +1,96 @@
+name: Publish stable Temperature Tile to npm
+
+on:
+  push:
+    branches: [main]
+    paths: [plugin/package.json, '.github/workflows/publish.yml']
+  workflow_dispatch:
+
+concurrency:
+  group: temperature-tile-npm
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  publish:
+    permissions:
+      contents: write
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: plugin
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          registry-url: https://registry.npmjs.org
+      - name: Check stable version and npm release status
+        id: version
+        run: |
+          node -e "if (require('./package.json').name !== 'homebridge-temperature-tile') throw new Error('Only the official Temperature Tile package can be released');"
+          npm view homebridge-temperature-tile versions --json --prefer-online > "$RUNNER_TEMP/temptile-versions.json"
+          npm view homebridge-temperature-tile dist-tags --json --prefer-online > "$RUNNER_TEMP/temptile-tags.json"
+          node <<'NODE'
+          const fs = require('node:fs');
+          const { version, name } = require('./package.json');
+          const tags = require(process.env.RUNNER_TEMP + '/temptile-tags.json');
+          const versions = require(process.env.RUNNER_TEMP + '/temptile-versions.json');
+          const pattern = /^\d+\.\d+\.\d+$/;
+          if (name !== 'homebridge-temperature-tile' || !pattern.test(version) || !pattern.test(tags.latest || '')) {
+            throw new Error('Expected a stable version for the official Temperature Tile package');
+          }
+          const compare = (a, b) => {
+            const left = a.split('.').map(Number), right = b.split('.').map(Number);
+            return left[0] - right[0] || left[1] - right[1] || left[2] - right[2];
+          };
+          if (versions.includes(version)) {
+            if (tags.latest !== version) throw new Error('Version already exists but is not latest; no automatic retagging');
+            fs.appendFileSync(process.env.GITHUB_OUTPUT, 'publish=false\n');
+          } else {
+            if (compare(version, tags.latest) <= 0) throw new Error('Stable version must be newer than npm latest');
+            fs.appendFileSync(process.env.GITHUB_OUTPUT, 'publish=true\n');
+          }
+          console.log('Stable version:', version, 'Current npm latest:', tags.latest, 'Beta:', tags.beta || '(none)');
+          NODE
+      - run: node scripts/check-source-safety.cjs
+      - run: npm install --no-audit --no-fund
+      - run: npm audit --omit=dev --audit-level=high
+      - name: Prepare release notes
+        run: node scripts/prepare-changelog.cjs
+      - run: npm run build
+      - run: node --test test/*.test.cjs
+      - name: Verify stable entry point, version and package contents
+        run: |
+          node -e "const p = require('./dist/index.js'); const v = require('./package.json').version; if (typeof p !== 'function' || require('./dist/settings.js').PLUGIN_NAME !== 'homebridge-temperature-tile' || require('./dist/settings.js').PLATFORM_NAME !== 'TempTile' || !/^\\d+\\.\\d+\\.\\d+$/.test(v) || require('./dist/settings.js').PLUGIN_VERSION !== v) process.exit(1);"
+          npm pack --dry-run --json > "$RUNNER_TEMP/temptile-pack.json"
+          node -e "const p = require(process.env.RUNNER_TEMP + '/temptile-pack.json')[0]; if (p.name !== 'homebridge-temperature-tile') throw new Error('Wrong package identity'); for (const path of ['LICENSE', 'CHANGELOG.md', 'homebridge-ui/server.js', 'homebridge-ui/public/index.html', 'homebridge-ui/public/settings.js', 'homebridge-ui/public/sensor-model.js', 'homebridge-ui/public/history.js', 'dist/history.js', 'dist/sensorMatching.js']) if (!p.files.some(f => f.path === path)) throw new Error(path + ' missing from package');"
+      - name: Publish only to stable latest channel
+        if: steps.version.outputs.publish == 'true'
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+        run: |
+          export NODE_AUTH_TOKEN="$(printf '%s' "${NODE_AUTH_TOKEN:-}" | tr -d '[:space:]')"
+          if [ -z "$NODE_AUTH_TOKEN" ]; then
+            echo "ERROR: NPM_TOKEN repository secret is missing."
+            exit 1
+          fi
+          npm publish --access public --tag latest
+      - name: Verify published npm tags
+        run: |
+          for i in $(seq 1 36); do
+            npm view homebridge-temperature-tile dist-tags --json --prefer-online > "$RUNNER_TEMP/temptile-published-tags.json"
+            if node -e "const t = require(process.env.RUNNER_TEMP + '/temptile-published-tags.json'); const before = require(process.env.RUNNER_TEMP + '/temptile-tags.json'); const v = require('./package.json').version; console.log(JSON.stringify(t)); if (t.latest !== v || t.beta !== before.beta) process.exit(1);"; then
+              exit 0
+            fi
+            sleep 5
+          done
+          echo 'Could not verify stable latest and unchanged beta tags. If staged, approve on npm before rerunning.'
+          exit 1
+      - name: Create GitHub stable release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash scripts/github-release.sh stable

@@ -15,6 +15,8 @@ import {
 } from './homebridgeClient';
 import { TempTileAccessory, type TileAccessoryContext } from './sensorTileAccessory';
 import { PLATFORM_NAME, PLUGIN_NAME } from './settings';
+import { HistoryRecorder, type HistoryReading } from './history';
+import { matchesSensor } from './sensorMatching';
 
 export interface SensorOverrideConfig {
   sourceName: string;
@@ -45,6 +47,7 @@ export class TempTilePlatform implements DynamicPlatformPlugin {
   private readonly cachedAccessories = new Map<string, PlatformAccessory<TileAccessoryContext>>();
   private readonly handlers = new Map<string, TempTileAccessory>();
   private readonly client: HomebridgeSourceClient;
+  private history?: HistoryRecorder;
   private startupTimer?: NodeJS.Timeout;
   private pollTimer?: NodeJS.Timeout;
   private syncInProgress = false;
@@ -69,7 +72,9 @@ export class TempTilePlatform implements DynamicPlatformPlugin {
       staleAfterMinutes: Math.max(1, Number(config.staleAfterMinutes) || 10),
       allowDecimalTargetStep: config.allowDecimalTargetStep !== false,
       debugLogging: Boolean(config.debugLogging),
-      sensors: Array.isArray(config.sensors) ? (config.sensors as SensorOverrideConfig[]) : [],
+      sensors: Array.isArray(config.sensors)
+        ? (config.sensors as SensorOverrideConfig[]).filter(entry => entry && typeof entry === 'object' && !Array.isArray(entry))
+        : [],
     };
 
     this.client = new HomebridgeSourceClient(log, {
@@ -79,6 +84,16 @@ export class TempTilePlatform implements DynamicPlatformPlugin {
       debugLogging: this.options.debugLogging,
     });
 
+    // History is opt-in and isolated from the normal polling and accessory lifecycle.
+    if (config.historyEnabled === true) {
+      try {
+        this.history = new HistoryRecorder(api.user.storagePath(), { connectionMode: this.options.connectionMode,
+          ui: config.ui as UiApiConfig | undefined, insecure: config.insecure as InsecureApiConfig | undefined }, () => this.log.warn('Temperature history could not be saved; tiles are unaffected.'));
+      } catch {
+        this.log.warn('Temperature history could not be initialized; tiles are unaffected.');
+      }
+    }
+
     this.api.on('didFinishLaunching', () => {
       this.log.info('Starting Temperature Tile (%s source)...', this.options.connectionMode);
       this.logStartupConfiguration();
@@ -87,6 +102,12 @@ export class TempTilePlatform implements DynamicPlatformPlugin {
       }
       if (this.options.sensors.length === 0) {
         this.log.info('No sensors configured. Add the sensors you want to mirror in TempTile settings.');
+        // A fresh, empty platform has nothing to poll. Keep the existing reconciliation
+        // path for previously cached tiles so deselection and outage behaviour stay intact.
+        if (!this.cachedAccessories.size) {
+          this.logStartupReadingSummary(0, new Set(), new Set());
+          return;
+        }
       }
       // Small initial delay lets sibling plugins & child bridges finish publishing sensors.
       this.startupTimer = setTimeout(() => {
@@ -120,11 +141,11 @@ export class TempTilePlatform implements DynamicPlatformPlugin {
     if (!ctx || !Number.isFinite(ctx.lastTempC) || typeof ctx.displayName !== 'string' || !ctx.displayName.trim() || typeof ctx.sourceName !== 'string') {
       return;
     }
-    const override = this.findOverride(ctx);
-    if (override && override.enabled !== false) {
-      ctx.displayName = this.formatDisplayName(override.displayName || ctx.sourceName);
-    }
     try {
+      const override = this.findOverride(ctx);
+      if (override && override.enabled !== false) {
+        ctx.displayName = this.formatDisplayName(this.overrideName(override, ctx.sourceName));
+      }
       this.handlers.set(cached.UUID, new TempTileAccessory(this, cached));
     } catch (error) {
       this.log.warn('Unable to restore cached temperature tile %s; will retry on the first poll: %s',
@@ -133,22 +154,11 @@ export class TempTilePlatform implements DynamicPlatformPlugin {
   }
 
   private findOverride(sensor: Pick<DiscoveredTempSensor, 'uniqueId' | 'sourceName' | 'accessoryName'>): SensorOverrideConfig | undefined {
-    return this.options.sensors.find((entry) => {
-      if (entry.uniqueId && sensor.uniqueId && entry.uniqueId === sensor.uniqueId) {
-        return true;
-      }
-      const target = typeof entry.sourceName === 'string' ? entry.sourceName.trim().toLowerCase() : '';
-      if (!target) {
-        return false;
-      }
-      if (typeof sensor.sourceName === 'string' && target === sensor.sourceName.trim().toLowerCase()) {
-        return true;
-      }
-      if (sensor.accessoryName && target === sensor.accessoryName.trim().toLowerCase()) {
-        return true;
-      }
-      return false;
-    });
+    return this.options.sensors.find((entry) => matchesSensor(entry, sensor));
+  }
+
+  private overrideName(override: SensorOverrideConfig, fallback: string): string {
+    return typeof override.displayName === 'string' && override.displayName ? override.displayName : fallback;
   }
 
   private formatDisplayName(baseName: string): string {
@@ -210,6 +220,9 @@ export class TempTilePlatform implements DynamicPlatformPlugin {
     this.syncInProgress = true;
     try {
       await this.performSyncSensors();
+    } catch (error) {
+      // Timer-driven calls must never reject if a Homebridge accessory operation fails.
+      this.log.error('Unable to update temperature tiles; will retry on the next poll: %s', String(error));
     } finally {
       this.syncInProgress = false;
     }
@@ -222,6 +235,7 @@ export class TempTilePlatform implements DynamicPlatformPlugin {
     } catch (error) {
       this.log.error('Unable to poll Homebridge sensors: %s', String(error));
       this.markStaleIfNeeded(new Set());
+      void this.history?.capture([]);
       if (!this.startupSummaryLogged && !this.startupConnectionFailureLogged) {
         this.startupConnectionFailureLogged = true;
         this.log.warn('Startup live sensor check unavailable; %d cached tile(s) retained. Retrying on the next poll.',
@@ -230,6 +244,7 @@ export class TempTilePlatform implements DynamicPlatformPlugin {
       return;
     }
 
+    const historyReadings: HistoryReading[] = [];
     const activeUuids = new Set<string>();
     const observedUuids = new Set<string>();
     const startupMatches = this.startupSummaryLogged ? undefined : new Set<SensorOverrideConfig>();
@@ -248,7 +263,7 @@ export class TempTilePlatform implements DynamicPlatformPlugin {
       startupMatches?.add(override);
       const offsetC = Number.isFinite(Number(override?.offsetC)) ? Number(override?.offsetC) : 0;
       const adjustedTempC = sensor.temperatureC + offsetC;
-      const displayName = this.formatDisplayName(override?.displayName || sensor.sourceName);
+      const displayName = this.formatDisplayName(this.overrideName(override, sensor.sourceName));
       activeUuids.add(uuid);
 
       const existing = this.cachedAccessories.get(uuid);
@@ -284,9 +299,15 @@ export class TempTilePlatform implements DynamicPlatformPlugin {
           lastUpdatedAt: Date.now(),
         };
         const handler = new TempTileAccessory(this, accessory);
+        // Track only accessories that Homebridge successfully registered, allowing a
+        // failed registration to retry instead of becoming a phantom cached tile.
+        this.api.registerPlatformAccessories(PLUGIN_NAME, PLATFORM_NAME, [accessory]);
         this.handlers.set(uuid, handler);
         this.cachedAccessories.set(uuid, accessory);
-        this.api.registerPlatformAccessories(PLUGIN_NAME, PLATFORM_NAME, [accessory]);
+      }
+      if (this.history) {
+        historyReadings.push({ uniqueId: sensor.uniqueId, sourceName: sensor.sourceName, accessoryName: sensor.accessoryName,
+          displayName, temperatureC: adjustedTempC, humidity: this.options.includeHumidity ? sensor.humidity : undefined });
       }
     }
 
@@ -317,6 +338,7 @@ export class TempTilePlatform implements DynamicPlatformPlugin {
     if (startupMatches) {
       this.logStartupReadingSummary(discovered.length, activeUuids, startupMatches);
     }
+    void this.history?.capture(historyReadings);
   }
 
   private markStaleIfNeeded(activeUuids: Set<string>): void {
