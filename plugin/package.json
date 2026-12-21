@@ -1,0 +1,59 @@
+{
+  "name": "homebridge-temperature-tile",
+  "displayName": "Temperature Tile",
+  "version": "1.0.7",
+  "description": "Temperature Tile — local read-only Homebridge thermostat tiles for existing temperature sensors.",
+  "keywords": [
+    "homebridge-plugin",
+    "homekit",
+    "temperature",
+    "sensor",
+    "thermostat",
+    "dashboard",
+    "tile",
+    "temperature-tile",
+    "temperature tile",
+    "temptile"
+  ],
+  "main": "dist/index.js",
+  "files": [
+    "dist",
+    "config.schema.json",
+    "package.json",
+    "README.md",
+    "CHANGELOG.md",
+    "homebridge-ui",
+    "LICENSE"
+  ],
+  "scripts": {
+    "build": "tsc",
+    "watch": "tsc -w",
+    "clean": "rm -rf dist",
+    "prepublishOnly": "node scripts/prepare-changelog.cjs && npm run build"
+  },
+  "engines": {
+    "node": ">=18.20.4",
+    "homebridge": ">=1.8.0"
+  },
+  "peerDependencies": {
+    "homebridge": ">=1.8.0"
+  },
+  "dependencies": {
+    "@homebridge/plugin-ui-utils": "2.2.6"
+  },
+  "devDependencies": {
+    "@types/node": "^20.17.0",
+    "homebridge": "^1.8.5",
+    "typescript": "^5.6.3"
+  },
+  "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/knobby888/homebridge-temperature-tile.git",
+    "directory": "plugin"
+  },
+  "homepage": "https://github.com/knobby888/homebridge-temperature-tile#readme",
+  "bugs": {
+    "url": "https://github.com/knobby888/homebridge-temperature-tile/issues"
+  }
+}

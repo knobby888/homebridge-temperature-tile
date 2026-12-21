@@ -1,0 +1,375 @@
+{
+  "pluginAlias": "TempTile",
+  "pluginType": "platform",
+  "singular": true,
+  "headerDisplay": "Set up Connection first, then use Find sensors or enter your sensors manually. Only enabled sensors are mirrored as read-only Thermostats.",
+  "schema": {
+    "type": "object",
+    "properties": {
+      "name": {
+        "type": "string",
+        "default": "Temperature Tile"
+      },
+      "sensors": {
+        "title": "Temperature sensors",
+        "type": "array",
+        "items": {
+          "title": "Sensor",
+          "type": "object",
+          "properties": {
+            "sourceName": {
+              "title": "Source sensor name",
+              "type": "string",
+              "required": true,
+              "description": "Match the existing Homebridge accessory or service name."
+            },
+            "uniqueId": {
+              "title": "Unique ID (optional)",
+              "type": "string"
+            },
+            "displayName": {
+              "title": "Tile name (optional)",
+              "type": "string"
+            },
+            "enabled": {
+              "title": "Enabled",
+              "type": "boolean",
+              "default": true
+            },
+            "offsetC": {
+              "title": "Temperature offset (°C)",
+              "type": "number",
+              "default": 0
+            }
+          }
+        },
+        "description": "Add each sensor by its existing Homebridge accessory or service name. Use the optional unique ID to distinguish sensors with the same name."
+      },
+      "connectionMode": {
+        "title": "Sensor connection",
+        "type": "string",
+        "required": true,
+        "default": "ui_api",
+        "oneOf": [
+          {
+            "title": "Homebridge UI REST API (supports child bridges)",
+            "enum": [
+              "ui_api"
+            ]
+          },
+          {
+            "title": "Homebridge Insecure API (-I flag)",
+            "enum": [
+              "insecure_api"
+            ]
+          },
+          {
+            "title": "Hybrid (UI API with Insecure fallback)",
+            "enum": [
+              "hybrid"
+            ]
+          }
+        ]
+      },
+      "ui": {
+        "title": "Homebridge UI connection",
+        "type": "object",
+        "condition": {
+          "functionBody": "return model.connectionMode === 'ui_api' || model.connectionMode === 'hybrid';"
+        },
+        "properties": {
+          "host": {
+            "title": "Host",
+            "type": "string",
+            "default": "127.0.0.1"
+          },
+          "port": {
+            "title": "Port",
+            "type": "integer",
+            "default": 8581
+          },
+          "https": {
+            "title": "Use HTTPS",
+            "type": "boolean",
+            "default": false
+          },
+          "authMode": {
+            "title": "Authentication Mode",
+            "type": "string",
+            "default": "noauth",
+            "oneOf": [
+              {
+                "title": "No Auth (when Homebridge UI auth is disabled)",
+                "enum": [
+                  "noauth"
+                ]
+              },
+              {
+                "title": "Username & Password",
+                "enum": [
+                  "credentials"
+                ]
+              }
+            ],
+            "required": true
+          },
+          "username": {
+            "title": "UI Username",
+            "type": "string",
+            "condition": {
+              "functionBody": "return model.ui && model.ui.authMode === 'credentials';"
+            }
+          },
+          "password": {
+            "title": "UI Password",
+            "type": "string",
+            "condition": {
+              "functionBody": "return model.ui && model.ui.authMode === 'credentials';"
+            }
+          }
+        },
+        "required": [
+          "authMode"
+        ]
+      },
+      "insecure": {
+        "title": "Insecure API connection",
+        "type": "object",
+        "condition": {
+          "functionBody": "return model.connectionMode === 'insecure_api' || model.connectionMode === 'hybrid';"
+        },
+        "properties": {
+          "host": {
+            "title": "Host",
+            "type": "string",
+            "default": "127.0.0.1"
+          },
+          "port": {
+            "title": "Bridge Port",
+            "type": "integer",
+            "default": 51826
+          },
+          "pin": {
+            "title": "Homebridge PIN (XXX-XX-XXX)",
+            "type": "string",
+            "default": "031-45-154"
+          }
+        }
+      },
+      "temperatureUnit": {
+        "title": "Display Temperature Unit",
+        "type": "string",
+        "default": "C",
+        "oneOf": [
+          {
+            "title": "Celsius (°C)",
+            "enum": [
+              "C"
+            ]
+          },
+          {
+            "title": "Fahrenheit (°F)",
+            "enum": [
+              "F"
+            ]
+          }
+        ],
+        "required": true
+      },
+      "includeHumidity": {
+        "title": "Include humidity when available",
+        "type": "boolean",
+        "default": true
+      },
+      "lockBehavior": {
+        "type": "string"
+      },
+      "fixedTargetTempC": {
+        "type": "number"
+      },
+      "namePrefix": {
+        "type": "string"
+      },
+      "nameSuffix": {
+        "type": "string"
+      },
+      "pollIntervalSeconds": {
+        "title": "Refresh interval (seconds)",
+        "type": "integer",
+        "default": 120,
+        "minimum": 5,
+        "maximum": 3600
+      },
+      "markOfflineOnStale": {
+        "title": "Flag stale sensors as offline",
+        "type": "boolean",
+        "default": true
+      },
+      "staleAfterMinutes": {
+        "title": "Offline threshold (minutes)",
+        "type": "integer",
+        "default": 10,
+        "minimum": 1,
+        "maximum": 1440
+      },
+      "allowDecimalTargetStep": {
+        "title": "Use 0.1°C precision",
+        "type": "boolean",
+        "default": true
+      },
+      "debugLogging": {
+        "title": "Debug logging",
+        "type": "boolean",
+        "default": false
+      }
+    },
+    "required": [
+      "connectionMode",
+      "temperatureUnit"
+    ]
+  },
+  "layout": [
+    {
+      "type": "fieldset",
+      "title": "Connection",
+      "expandable": true,
+      "expanded": true,
+      "items": [
+        {
+          "key": "connectionMode",
+          "type": "select",
+          "required": true
+        },
+        {
+          "type": "fieldset",
+          "title": "Homebridge UI API",
+          "condition": {
+            "functionBody": "return model.connectionMode === 'ui_api' || model.connectionMode === 'hybrid';"
+          },
+          "items": [
+            "ui.host",
+            "ui.port",
+            "ui.https",
+            {
+              "key": "ui.authMode",
+              "type": "select",
+              "required": true
+            },
+            {
+              "key": "ui.username",
+              "condition": {
+                "functionBody": "return model.ui && model.ui.authMode === 'credentials';"
+              }
+            },
+            {
+              "key": "ui.password",
+              "type": "password",
+              "condition": {
+                "functionBody": "return model.ui && model.ui.authMode === 'credentials';"
+              }
+            }
+          ]
+        },
+        {
+          "type": "fieldset",
+          "title": "Insecure API",
+          "condition": {
+            "functionBody": "return model.connectionMode === 'insecure_api' || model.connectionMode === 'hybrid';"
+          },
+          "items": [
+            "insecure.host",
+            "insecure.port",
+            "insecure.pin"
+          ]
+        }
+      ]
+    },
+    {
+      "type": "array",
+      "key": "sensors",
+      "title": "Temperature sensors",
+      "buttonText": "Add sensor",
+      "items": [
+        {
+          "type": "fieldset",
+          "items": [
+            "sensors[].sourceName",
+            "sensors[].displayName",
+            "sensors[].enabled",
+            "sensors[].offsetC",
+            "sensors[].uniqueId"
+          ]
+        }
+      ]
+    },
+    {
+      "type": "fieldset",
+      "title": "Advanced",
+      "expandable": true,
+      "expanded": false,
+      "items": [
+        {
+          "key": "temperatureUnit",
+          "type": "select",
+          "required": true
+        },
+        "includeHumidity",
+        {
+          "key": "pollIntervalSeconds",
+          "type": "range",
+          "step": 1
+        },
+        "markOfflineOnStale",
+        {
+          "key": "staleAfterMinutes",
+          "type": "range",
+          "step": 1
+        },
+        "allowDecimalTargetStep",
+        "debugLogging"
+      ]
+    },
+    {
+      "key": "namePrefix",
+      "type": "hidden",
+      "notitle": true,
+      "condition": {
+        "functionBody": "return false;"
+      }
+    },
+    {
+      "key": "nameSuffix",
+      "type": "hidden",
+      "notitle": true,
+      "condition": {
+        "functionBody": "return false;"
+      }
+    },
+    {
+      "key": "lockBehavior",
+      "type": "hidden",
+      "notitle": true,
+      "condition": {
+        "functionBody": "return false;"
+      }
+    },
+    {
+      "key": "fixedTargetTempC",
+      "type": "hidden",
+      "notitle": true,
+      "condition": {
+        "functionBody": "return false;"
+      }
+    },
+    {
+      "key": "name",
+      "type": "hidden",
+      "notitle": true,
+      "condition": {
+        "functionBody": "return false;"
+      }
+    }
+  ],
+  "customUi": true,
+  "footerDisplay": "### What’s new in Temperature Tile 1.0.7\n\n- Prevent legacy global name suffixes, including “ Temp”, from being appended. Correct cached plugin-generated names in place while preserving existing accessory identities and explicitly chosen names.\n- Simplify settings: hide Platform Name, global naming and target-temperature controls; default new configurations to Temperature Tile. Targets always mirror the latest calibrated reading, and previous fixed-target values are ignored.\n- Move Connection to the top of the native settings form and eliminate empty None options while retaining explicit No Auth.\n- Restore the native refresh and offline threshold sliders under Advanced. Default background refresh to 120 seconds for new or unconfigured installations; keep saved intervals unchanged.\n- Preserve configured sensors, source connections, humidity, local discovery, and cached thermostat services; no automatic accessory reset is required.\n- Use simple sequential beta numbering for future development, starting with 1.0.8-beta.1."
+}

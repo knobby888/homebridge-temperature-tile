@@ -1,0 +1,37 @@
+<style>
+  #tt-live { padding: 0.75rem 0; }
+  #tt-live .tt-heading { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: .5rem; }
+  #tt-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: .6rem; }
+  #tt-cards .card { margin: 0; min-width: 0; }
+  #tt-cards .card-body { padding: .8rem; }
+  #tt-cards .tt-name { overflow-wrap: anywhere; }
+  #tt-cards .tt-reading { font-size: 1.6rem; font-weight: 600; font-variant-numeric: tabular-nums; }
+  #tt-live [hidden] { display: none !important; }
+</style>
+<section id="tt-live">
+  <div class="tt-heading mb-2">
+    <h5 class="m-0">Live sensor status</h5>
+    <button type="button" id="tt-refresh" class="btn btn-outline-primary btn-sm">Refresh</button>
+  </div>
+  <div id="tt-cards" aria-live="polite"></div>
+  <p id="tt-message" role="status" class="small text-muted mt-2">Reading your configured sensors…</p>
+  <button type="button" id="tt-open" class="btn btn-primary btn-sm">Find sensors</button>
+  <div id="tt-picker" class="card mt-3" hidden>
+    <div class="card-body">
+      <div class="tt-heading">
+        <h6 class="m-0">Choose a temperature sensor</h6>
+        <button type="button" id="tt-close" class="btn btn-outline-secondary btn-sm">Close</button>
+      </div>
+      <label class="form-label mt-2" for="tt-search">Search sensors</label>
+      <input class="form-control" id="tt-search" type="search" placeholder="Sensor or accessory name">
+      <label class="form-label mt-2" for="tt-choice">Available sources</label>
+      <select class="form-select" id="tt-choice" size="5" aria-describedby="tt-picker-message"></select>
+      <p id="tt-picker-message" class="small text-muted mt-2" role="status"></p>
+      <button type="button" id="tt-add" class="btn btn-primary btn-sm" disabled>Add selected sensor</button>
+      <p class="small text-muted mt-2 mb-0">Only your selection is added to the draft. Use Homebridge Save to apply your changes.</p>
+    </div>
+  </div>
+</section>
+<script>window.homebridge.showSchemaForm();</script>
+<script src="sensor-model.js"></script>
+<script src="settings.js"></script>

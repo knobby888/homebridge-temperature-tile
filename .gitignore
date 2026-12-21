@@ -1,0 +1,26 @@
+# Generated files and dependencies
+node_modules/
+build/
+dist/
+coverage/
+.DS_Store
+*.log
+*.tgz
+
+# Never commit Homebridge settings, credentials, backups, caches or history.
+.env*
+config.json
+config.json.*
+accessories/
+persist/
+backups/
+homebridge-backup*/
+*.backup
+*.bak
+*.pem
+*.key
+*.p12
+*.pfx
+*.zip
+*.tar.gz
+public/assets/
