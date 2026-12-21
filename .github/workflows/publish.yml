@@ -81,7 +81,31 @@ jobs:
           unset NODE_AUTH_TOKEN NPM_TOKEN
           export NPM_CONFIG_USERCONFIG="$RUNNER_TEMP/npm-oidc-only.npmrc"
           printf 'registry=https://registry.npmjs.org/\n' > "$NPM_CONFIG_USERCONFIG"
-          npm publish --registry https://registry.npmjs.org/ --access public --tag latest
+          # Keep verbose authentication diagnostics private; emit only safe status summaries.
+          if npm publish --registry https://registry.npmjs.org/ --access public --tag latest --loglevel verbose > "$RUNNER_TEMP/npm-publish.log" 2>&1; then
+            echo 'npm accepted publication.'
+          else
+            node - "$RUNNER_TEMP/npm-publish.log" <<'NODE'
+          const fs = require('node:fs');
+          const log = fs.readFileSync(process.argv[2], 'utf8');
+          for (const line of log.split('\n')) {
+            if (/npm (?:error|ERR!) code [A-Z0-9]+/.test(line)) console.log(line.match(/npm (?:error|ERR!) code [A-Z0-9]+/)[0]);
+            if (/oidc.*Successfully retrieved and set token/i.test(line)) console.log('OIDC: token exchange succeeded.');
+            if (/oidc.*Failed to fetch id_token.*invalid response/i.test(line)) console.log('OIDC: GitHub identity endpoint returned an invalid response.');
+            if (/oidc.*Failed to fetch id_token.*missing value/i.test(line)) console.log('OIDC: GitHub identity endpoint returned no token.');
+            if (/oidc.*Failed token exchange request/i.test(line)) {
+              console.log('OIDC: npm rejected the identity exchange.');
+              const reason = line.split('body message: ')[1] || '';
+              const words = ['not found','trusted publisher','workflow','repository','permission','expired','audience','not authorized','invalid token','2fa'];
+              for (const word of words) if (reason.toLowerCase().includes(word)) console.log('OIDC response category: ' + word);
+            }
+            if (/oidc.*missing the token in the response body/i.test(line)) console.log('OIDC: npm response did not contain a token.');
+            if (/http fetch POST \d{3} .*\/oidc\/token\/exchange\//i.test(line)) console.log('OIDC exchange HTTP status: ' + line.match(/http fetch POST (\d{3})/i)[1]);
+            if (/oidc.*Failure with message/i.test(line)) console.log('OIDC: authentication failed before publication.');
+          }
+          NODE
+            exit 1
+          fi
       - name: Verify published npm tags
         run: |
           for i in $(seq 1 36); do
