@@ -28,7 +28,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 24
-          registry-url: https://registry.npmjs.org
+          # Do not generate a token-based .npmrc; publishing uses OIDC.
       - name: Use OIDC-compatible npm CLI
         run: npm install -g npm@11.21.3
       - name: Check stable version and npm release status
@@ -73,7 +73,15 @@ jobs:
           node -e "const p = require(process.env.RUNNER_TEMP + '/temptile-pack.json')[0]; if (p.name !== 'homebridge-temperature-tile') throw new Error('Wrong package identity'); for (const path of ['LICENSE', 'CHANGELOG.md', 'homebridge-ui/server.js', 'homebridge-ui/public/index.html', 'homebridge-ui/public/settings.js', 'homebridge-ui/public/sensor-model.js', 'homebridge-ui/public/history.js', 'dist/history.js', 'dist/sensorMatching.js']) if (!p.files.some(f => f.path === path)) throw new Error(path + ' missing from package');"
       - name: Publish only to stable latest channel
         if: steps.version.outputs.publish == 'true'
-        run: npm publish --access public --tag latest
+        run: |
+          if [ -z "${ACTIONS_ID_TOKEN_REQUEST_URL:-}" ] || [ -z "${ACTIONS_ID_TOKEN_REQUEST_TOKEN:-}" ]; then
+            echo 'GitHub Actions did not provide an OIDC identity.'
+            exit 1
+          fi
+          unset NODE_AUTH_TOKEN NPM_TOKEN
+          export NPM_CONFIG_USERCONFIG="$RUNNER_TEMP/npm-oidc-only.npmrc"
+          printf 'registry=https://registry.npmjs.org/\n' > "$NPM_CONFIG_USERCONFIG"
+          npm publish --registry https://registry.npmjs.org/ --access public --tag latest
       - name: Verify published npm tags
         run: |
           for i in $(seq 1 36); do
