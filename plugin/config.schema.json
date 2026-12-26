@@ -20,7 +20,6 @@
             "sourceName": {
               "title": "Source sensor name",
               "type": "string",
-              "required": true,
               "description": "Match the existing Homebridge accessory or service name."
             },
             "uniqueId": {
@@ -41,14 +40,16 @@
               "type": "number",
               "default": 0
             }
-          }
+          },
+          "required": [
+            "sourceName"
+          ]
         },
         "description": "Add each sensor by its existing Homebridge accessory or service name. Use the optional unique ID to distinguish sensors with the same name."
       },
       "connectionMode": {
         "title": "Sensor connection",
         "type": "string",
-        "required": true,
         "default": "ui_api",
         "oneOf": [
           {
@@ -110,8 +111,7 @@
                   "credentials"
                 ]
               }
-            ],
-            "required": true
+            ]
           },
           "username": {
             "title": "UI Username",
@@ -173,8 +173,7 @@
               "F"
             ]
           }
-        ],
-        "required": true
+        ]
       },
       "includeHumidity": {
         "title": "Include humidity when available",
@@ -216,6 +215,12 @@
         "title": "Use 0.1°C precision",
         "type": "boolean",
         "default": true
+      },
+      "historyEnabled": {
+        "title": "Record temperature and humidity history",
+        "type": "boolean",
+        "default": false,
+        "description": "Store up to 30 days of readings locally, once per five-minute interval when a live reading is available. Save and restart to apply."
       },
       "debugLogging": {
         "title": "Debug logging",
@@ -293,7 +298,10 @@
         {
           "type": "fieldset",
           "items": [
-            "sensors[].sourceName",
+            {
+              "key": "sensors[].sourceName",
+              "required": true
+            },
             "sensors[].displayName",
             "sensors[].enabled",
             "sensors[].offsetC",
@@ -326,7 +334,8 @@
           "step": 1
         },
         "allowDecimalTargetStep",
-        "debugLogging"
+        "debugLogging",
+        "historyEnabled"
       ]
     },
     {
@@ -371,5 +380,5 @@
     }
   ],
   "customUi": true,
-  "footerDisplay": "### What’s new in Temperature Tile 1.0.8\n\n- Simplify public documentation and search metadata for Temperature Tile.\n- No changes to sensor polling, connections, settings or existing accessory identities."
+  "footerDisplay": "### What’s new in Temperature Tile 1.0.9\n\n- Establish the official source repository with a clean history and source-only commits, including a privacy check before validation and publication.\n\n- Prepare for Homebridge verification: add source and support metadata, bundle the Apache 2.0 licence, and correct JSON Schema required fields without changing the settings layout.\n- Keep a fresh unconfigured platform idle; catch unexpected Homebridge accessory errors and retry on the next poll without changing cached accessory identities or saved settings.\n- Validate on supported Node.js releases with Homebridge 1.x and 2.x, audit runtime dependencies, and create versioned GitHub releases after npm publication and tag verification.\n\n- Pause live settings sensor requests when the browser tab is hidden, stop on settings closure, and refresh on return. Background tile polling and on-demand history are unchanged.\n\n- Keep the repository focused on the local Homebridge plugin and native settings UI.\n- Share runtime and history sensor matching without changing existing selection rules, accessory identities or calibration. Keep the settings picker covered by regression tests.\n- Simplify release workflows, verify the history and matching files are packaged, and allow up to three minutes for npm tag propagation.\n- Updated development documentation.\n\n- Add optional local temperature and humidity history for selected sensors. Enable recording under Advanced; view 24-hour, 7-day and 30-day charts, including minimum, maximum and average.\n- Record successful calibrated readings at most once per five-minute interval, without additional sensor requests. History survives restarts, shows gaps for missed readings and prunes expired daily files while recording.\n- Keep history disabled by default, use append-only local storage with no new dependencies, and isolate storage failures from existing thermostat tiles, settings and cache identities."
 }

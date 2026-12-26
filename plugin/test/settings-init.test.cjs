@@ -11,6 +11,11 @@ function settingsHarness(initial, options = {}) {
   let blocks = structuredClone(initial);
   let writes = [], shows = [], requests = [], saves = 0;
   const elements = new Map();
+  const documentEvents = {}, windowEvents = {}, hbEvents = {};
+  const timers = new Map();
+  let timerId = 0;
+  let pendingRequest, pendingRead;
+
   function element() {
     return {
       hidden: false, disabled: false, value: '', selectedIndex: -1, children: [], textContent: '', events: {},
@@ -20,6 +25,8 @@ function settingsHarness(initial, options = {}) {
     };
   }
   const document = {
+    hidden: Boolean(options.hidden),
+    addEventListener(name, fn) { documentEvents[name] = fn; },
     getElementById(id) {
       if (!elements.has(id)) {
         const el = element();
@@ -31,7 +38,10 @@ function settingsHarness(initial, options = {}) {
     createElement() { return element(); },
   };
   const hb = {
-    async getPluginConfig() { return structuredClone(blocks); },
+    async getPluginConfig() {
+      if (options.deferRead && !pendingRead) await new Promise(resolve => { pendingRead = resolve; });
+      return structuredClone(blocks);
+    },
     async updatePluginConfig(next) {
       writes.push(structuredClone(next));
       if (options.failFirstUpdate && writes.length === 1) throw new Error('Temporary failure');
@@ -41,18 +51,26 @@ function settingsHarness(initial, options = {}) {
     showSchemaForm() { shows.push(blocks.length); },
     async request(endpoint, payload) {
       requests.push({ endpoint, payload: structuredClone(payload) });
+      if (options.deferRequest && !pendingRequest) await new Promise(resolve => { pendingRequest = resolve; });
       return { sensors: [], checkedAt: Date.now() };
     },
     async savePluginConfig() { saves++; throw new Error('Must not save automatically'); },
-    addEventListener() {},
+    addEventListener(name, fn) { hbEvents[name] = fn; },
   };
-  const window = { homebridge: hb, TempTileSensorModel: model, addEventListener() {} };
+  const window = { homebridge: hb, TempTileSensorModel: model, addEventListener(name, fn) { windowEvents[name] = fn; } };
   vm.runInNewContext(source, {
-    window, document, setTimeout: () => 1, clearTimeout() {},
+    window, document,
+    setTimeout(fn, delay) { const id = ++timerId; timers.set(id, { fn, delay }); return id; },
+    clearTimeout(id) { timers.delete(id); },
   });
   const settle = () => new Promise(resolve => setImmediate(resolve));
   return {
     hb, writes, shows, requests, settle, element: id => document.getElementById('tt-' + id),
+    timers, documentEvents, windowEvents, hbEvents,
+    visibility(hidden) { document.hidden = hidden; documentEvents.visibilitychange(); },
+    fireTimer() { const [id, timer] = timers.entries().next().value; timers.delete(id); return timer.fn(); },
+    finishRequest() { pendingRequest?.(); },
+    finishRead() { pendingRead?.(); },
     get blocks() { return blocks; }, get saves() { return saves; },
   };
 }
@@ -138,12 +156,12 @@ test('dropdowns require a valid choice and retain the real No Auth mode', () => 
   const fields = ['connectionMode', 'temperatureUnit'];
   for (const key of fields) {
     assert.ok(schema.schema.required.includes(key));
-    assert.equal(props[key].required, true);
+    assert.equal(Object.hasOwn(props[key], 'required'), false);
     assert.ok(props[key].oneOf.some(option => option.enum.includes(props[key].default)));
     assert.ok(props[key].oneOf.every(option => option.enum.every(value => value !== '' && value !== null && value !== 'none')));
   }
   assert.ok(props.ui.required.includes('authMode'));
-  assert.equal(props.ui.properties.authMode.required, true);
+  assert.equal(Object.hasOwn(props.ui.properties.authMode, 'required'), false);
   assert.deepEqual(props.ui.properties.authMode.oneOf.map(option => option.enum[0]), ['noauth', 'credentials']);
   assert.equal(model.initialConfig().ui.authMode, 'noauth');
   for (const key of fields) assert.equal(model.initialConfig()[key], props[key].default);
@@ -207,4 +225,114 @@ test('platform name is hidden, defaults to Temperature Tile, and does not block 
     assert.equal(ui.saves, 0);
     assert.equal(ui.shows.at(-1), 1);
   }
+});
+
+const configured = () => [{ ...model.initialConfig(), sensors: [{ sourceName: 'Kitchen' }] }];
+
+test('visible settings refresh every 30 seconds; a hidden tab cancels the timer and resumes immediately', async () => {
+  const ui = settingsHarness(configured());
+  await ui.settle();
+  assert.equal(ui.requests.length, 1);
+  assert.deepEqual([...ui.timers.values()].map(timer => timer.delay), [30000]);
+  await ui.fireTimer();
+  assert.equal(ui.requests.length, 2);
+  const queued = [...ui.timers.values()][0].fn;
+  ui.visibility(true);
+  assert.equal(ui.timers.size, 0);
+  await queued(); // A queued timer callback cannot initiate a hidden-tab request.
+  ui.hbEvents.configChanged({ data: ui.blocks });
+  await ui.settle();
+  assert.equal(ui.requests.length, 2);
+  assert.equal(ui.timers.size, 0);
+  ui.visibility(false);
+  await ui.settle();
+  assert.equal(ui.requests.length, 3);
+  assert.deepEqual([...ui.timers.values()].map(timer => timer.delay), [30000]);
+  assert.equal(ui.writes.length, 0);
+  assert.equal(ui.saves, 0);
+});
+
+test('initially hidden settings wait until visible and fresh installs still do not discover automatically', async () => {
+  const ui = settingsHarness(configured(), { hidden: true });
+  await ui.settle();
+  assert.equal(ui.requests.length, 0);
+  assert.equal(ui.timers.size, 0);
+  ui.visibility(false);
+  await ui.settle();
+  assert.equal(ui.requests.length, 1);
+
+  const fresh = settingsHarness([], { hidden: true });
+  await fresh.settle();
+  assert.equal(fresh.writes.length, 0);
+  fresh.visibility(false);
+  await fresh.settle();
+  assert.equal(fresh.writes.length, 1);
+  assert.equal(fresh.requests.length, 0);
+  assert.equal(fresh.timers.size, 0);
+});
+
+test('hiding settings during config lookup prevents the new sensor request', async () => {
+  const ui = settingsHarness(configured(), { deferRead: true });
+  ui.visibility(true);
+  ui.finishRead();
+  await ui.settle();
+  assert.equal(ui.requests.length, 0);
+  assert.equal(ui.timers.size, 0);
+  ui.visibility(false);
+  await ui.settle();
+  assert.equal(ui.requests.length, 1);
+  assert.equal(ui.timers.size, 1);
+});
+
+test('in-flight sensor requests do not overlap and do not reschedule after hiding', async () => {
+  const ui = settingsHarness(configured(), { deferRequest: true });
+  await ui.settle();
+  assert.equal(ui.requests.length, 1);
+  ui.visibility(true);
+  ui.visibility(false);
+  await ui.settle();
+  assert.equal(ui.requests.length, 1, 'do not duplicate a request already in flight');
+  ui.visibility(true);
+  ui.finishRequest();
+  await ui.settle();
+  assert.equal(ui.timers.size, 0);
+  ui.visibility(false);
+  await ui.settle();
+  assert.equal(ui.requests.length, 2);
+  assert.equal(ui.timers.size, 1);
+});
+
+test('closing settings cancels timers and prevents later refreshes; a cached page resumes safely', async () => {
+  const ui = settingsHarness(configured(), { deferRequest: true });
+  await ui.settle();
+  ui.windowEvents.pagehide();
+  ui.finishRequest();
+  await ui.settle();
+  assert.equal(ui.timers.size, 0);
+  ui.visibility(true);
+  ui.visibility(false);
+  await ui.element('refresh').events.click();
+  assert.equal(ui.requests.length, 1);
+  ui.windowEvents.pageshow({ persisted: true });
+  await ui.settle();
+  assert.equal(ui.requests.length, 2);
+  assert.equal(ui.timers.size, 1);
+  ui.windowEvents.pagehide();
+  assert.equal(ui.timers.size, 0);
+});
+
+test('JSON Schema uses required arrays at object level and preserves layout requirements', () => {
+  function validate(node) {
+    if (!node || typeof node !== 'object') return;
+    if (Object.hasOwn(node, 'required')) {
+      assert.ok(Array.isArray(node.required), 'required must be an array in JSON Schema');
+      for (const key of node.required) assert.ok(Object.hasOwn(node.properties, key), key);
+    }
+    for (const value of Object.values(node)) validate(value);
+  }
+  validate(schema.schema);
+  assert.deepEqual(schema.schema.properties.sensors.items.required, ['sourceName']);
+  assert.equal(schema.layout[0].items[0].required, true);
+  assert.equal(schema.schema.properties.sensors.items.properties.sourceName.type, 'string');
+  assert.deepEqual(schema.layout[1].items[0].items[0], { key: 'sensors[].sourceName', required: true });
 });

@@ -1,5 +1,7 @@
 // Runs only as Homebridge UI's local settings child process.
 const { HomebridgeSourceClient } = require('../dist/homebridgeClient.js');
+const { readHistory } = require('../dist/history.js');
+const { readFile } = require('node:fs/promises');
 const noop = () => {};
 const quietLog = { info: noop, warn: noop, error: noop, debug: noop };
 
@@ -9,7 +11,21 @@ async function start() {
     constructor() {
       super();
       this.onRequest('/sensors', this.readSensors.bind(this));
+      this.onRequest('/history', this.getHistory.bind(this));
       this.ready();
+    }
+
+    async getHistory(payload) {
+      try {
+        // Use the saved local configuration, not the unsaved sensor picker draft.
+        if (!this.homebridgeStoragePath || !this.homebridgeConfigPath) throw new Error('Missing Homebridge paths');
+        const saved = JSON.parse(await readFile(this.homebridgeConfigPath, 'utf8'));
+        const platforms = (saved.platforms || []).filter(block => block.platform === 'TempTile');
+        if (platforms.length > 1) throw new Error('History requires a single Temperature Tile configuration');
+        return await readHistory(this.homebridgeStoragePath, platforms[0] || {}, payload?.hours, payload?.sensorKey);
+      } catch {
+        throw new RequestError('Cannot read local temperature history. Check the saved settings and storage permissions.');
+      }
     }
 
     async readSensors(payload) {

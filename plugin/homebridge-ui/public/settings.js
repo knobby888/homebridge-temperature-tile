@@ -9,6 +9,7 @@
   let blocks = [], sensors = [], snapshotKey = '', checkedAt, failed = false;
   let busy = false, adding = false, timer, disposed = false, draftReady = false;
   let candidates = [];
+  const isActive = () => !disposed && !document.hidden;
   const config = () => blocks[0] || {};
   const connectionKey = () => JSON.stringify(model.connection(config()));
   const pickerOpen = () => !$('picker').hidden;
@@ -46,7 +47,7 @@
       blocks.length > 1 ? 'Multiple platform configurations: use the manual form below.' :
       failed ? 'Connection unavailable. Check the connection settings below and refresh.' :
       !rows.length ? 'No configured sensors. Set up Connection below, then use Find sensors or manual entry.' :
-      current && checkedAt ? 'Checked at ' + new Date(checkedAt).toLocaleTimeString() + ' · Refreshes every 30 seconds while settings are open.' :
+      current && checkedAt ? 'Checked at ' + new Date(checkedAt).toLocaleTimeString() + ' · Refreshes every 30 seconds while visible.' :
       'Waiting for the next sensor check.';
     if (!pickerOpen()) return;
     const selected = candidates[$('choice').selectedIndex]?.id;
@@ -76,10 +77,10 @@
   }
   function schedule() {
     clearTimeout(timer);
-    if (!disposed && (model.entries(config()).length || pickerOpen())) timer = setTimeout(refresh, 30000);
+    if (isActive() && (model.entries(config()).length || pickerOpen())) timer = setTimeout(refresh, 30000);
   }
   async function refresh() {
-    if (disposed || busy || adding) return;
+    if (!isActive() || busy || adding) return;
     busy = true;
     clearTimeout(timer);
     render();
@@ -87,6 +88,8 @@
       // A new installation has no platform block, so Homebridge otherwise hides its schema form.
       blocks = draftReady ? await hb.getPluginConfig() : await model.ensureDraft(hb);
       draftReady = true;
+      // The tab may have been hidden or closed during the asynchronous config read.
+      if (!isActive()) return;
       const key = connectionKey();
       if (blocks.length > 1 || (!model.entries(config()).length && !pickerOpen())) {
         sensors = []; checkedAt = undefined; failed = false; snapshotKey = key;
@@ -147,6 +150,17 @@
       if (snapshotKey !== connectionKey()) { sensors = []; checkedAt = undefined; failed = false; }
       render();
       schedule();
+    }
+  });
+  document.addEventListener('visibilitychange', () => {
+    clearTimeout(timer);
+    if (isActive()) refresh();
+  });
+  // Closing the settings iframe stops its timer; a cached page may later be restored.
+  window.addEventListener('pageshow', event => {
+    if (event.persisted) {
+      disposed = false;
+      if (isActive()) refresh();
     }
   });
   window.addEventListener('pagehide', () => { disposed = true; clearTimeout(timer); });

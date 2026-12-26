@@ -70,7 +70,7 @@ jobs:
         run: |
           node -e "const p = require('./dist/index.js'); const v = require('./package.json').version; if (typeof p !== 'function' || require('./dist/settings.js').PLUGIN_NAME !== 'homebridge-temperature-tile' || require('./dist/settings.js').PLATFORM_NAME !== 'TempTile' || !/^\\d+\\.\\d+\\.\\d+$/.test(v) || require('./dist/settings.js').PLUGIN_VERSION !== v) process.exit(1);"
           npm pack --dry-run --json > "$RUNNER_TEMP/temptile-pack.json"
-          node -e "const p = require(process.env.RUNNER_TEMP + '/temptile-pack.json')[0]; if (p.name !== 'homebridge-temperature-tile') throw new Error('Wrong package identity'); for (const path of ['LICENSE', 'CHANGELOG.md', 'homebridge-ui/server.js', 'homebridge-ui/public/index.html', 'homebridge-ui/public/settings.js', 'homebridge-ui/public/sensor-model.js']) if (!p.files.some(f => f.path === path)) throw new Error(path + ' missing from package');"
+          node -e "const p = require(process.env.RUNNER_TEMP + '/temptile-pack.json')[0]; if (p.name !== 'homebridge-temperature-tile') throw new Error('Wrong package identity'); for (const path of ['LICENSE', 'CHANGELOG.md', 'homebridge-ui/server.js', 'homebridge-ui/public/index.html', 'homebridge-ui/public/settings.js', 'homebridge-ui/public/sensor-model.js', 'homebridge-ui/public/history.js', 'dist/history.js', 'dist/sensorMatching.js']) if (!p.files.some(f => f.path === path)) throw new Error(path + ' missing from package');"
       - name: Publish only to stable latest channel
         if: steps.version.outputs.publish == 'true'
         run: |

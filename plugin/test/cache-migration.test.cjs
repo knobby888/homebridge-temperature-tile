@@ -1,8 +1,7 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { format } = require('node:util');
-const { PlatformAccessory } = require('homebridge/lib/platformAccessory');
-const hap = require('hap-nodejs');
+const { PlatformAccessory, hap } = require('./homebridge-fixture.cjs');
 const { TempTilePlatform } = require('../dist/platform');
 
 const { Characteristic, Service } = hap;
@@ -257,4 +256,19 @@ test('a cached automatically suffixed name is corrected in place, including afte
   assert.equal(accessory.getService(Service.Thermostat), service);
   approx(service.getCharacteristic(Characteristic.CurrentTemperature).value, 21.4);
   assert.equal(service.getCharacteristic(Characteristic.CurrentRelativeHumidity).value, 55);
+});
+
+test('failed registration is retried without keeping a phantom accessory', async () => {
+  const next = platform('Thermostat');
+  const register = next.instance.api.registerPlatformAccessories;
+  next.instance.api.registerPlatformAccessories = () => { throw new Error('temporary registration failure'); };
+  await assert.doesNotReject(() => next.instance.syncSensors());
+  assert.equal(next.instance.cachedAccessories.size, 0);
+  assert.equal(next.instance.handlers.size, 0);
+  next.instance.api.registerPlatformAccessories = register;
+  await next.instance.syncSensors();
+  assert.equal(next.registered.length, 1);
+  assert.equal(next.instance.cachedAccessories.size, 1);
+  assert.equal(next.instance.handlers.size, 1);
+  assert.ok(next.registered[0].getService(Service.Thermostat));
 });

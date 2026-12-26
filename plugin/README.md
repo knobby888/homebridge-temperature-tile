@@ -1,6 +1,6 @@
 # Temperature Tile
 
-> **Official package:** `homebridge-temperature-tile`. Current stable release: **1.0.8**.
+> **Official package:** `homebridge-temperature-tile`. Current stable release: **1.0.9**.
 
 [![npm stable version](https://img.shields.io/npm/v/homebridge-temperature-tile)](https://www.npmjs.com/package/homebridge-temperature-tile)
 
@@ -21,14 +21,14 @@ Temperature Tile is a Homebridge plugin that mirrors existing temperature sensor
 ### Sensor management
 
 - **Manual sensor picker:** Find sensors, search by name and explicitly add the ones you want.
-- **Live sensor status:** See temperature, humidity, availability and disabled or missing sensors in Homebridge settings. Readings are checked every 30 seconds while settings are open.
+- **Live sensor status:** See temperature, humidity, availability and disabled or missing sensors in Homebridge settings. Readings are checked every 30 seconds while settings are open and the browser tab is visible. Checks pause when the tab is hidden, stop when settings close, and resume immediately when you return. This is independent of background tile polling and history recording.
 - Prevents accidental duplicate or ambiguous selections.
 - Read-only Thermostat tiles.
 - Release notes in the settings UI.
 
 Only sensors explicitly enabled in your sensor list are mirrored.
 
-## What's new in 1.0.8
+## What's new in 1.0.9
 
 - Streamlined installation and configuration documentation.
 - Updated project metadata and security guidance. Sensor polling, settings and accessory identities are unchanged.
@@ -82,6 +82,15 @@ The Homebridge startup log lists enabled and disabled sensor names and counts. A
 4. Optionally set each tile's own name, enablement and temperature offset. Temperature Tile uses the selected name without appending a suffix.
 5. Click **Save** and restart Homebridge or the affected child bridge as prompted.
 
+### Temperature history (beta)
+
+History is optional and disabled by default. In Temperature Tile settings, open **Advanced**, enable **Record temperature and humidity history**, then save and restart Homebridge. Open the collapsed **Temperature history** panel below live sensor status to choose a recorded sensor and a 24-hour, 7-day or 30-day view. Temperature and available humidity have separate graphs with minimum, maximum and average readings. Select Refresh to read the latest saved data.
+
+- History records calibrated temperatures from successful background polls, at most once per five-minute interval (longer refresh intervals mean fewer samples). It does not issue extra sensor requests, record cached offline values or invent missing data. Humidity is recorded when enabled and reported by the source.
+- Readings persist in the Homebridge storage directory (`temperature-tile-history-v1`), not in the accessory cache. The view shows the most recent 30 days; whole daily files that fall outside retention are removed during recording. Stopping history stops writes and pruning; recording resumes on re-enable. No cloud account, database service or additional charting dependency is required.
+- Changing source endpoints separates history; renaming a tile does not change existing accessory identity or the history of the same sensor. History uses the saved configuration and supports one Temperature Tile platform instance, just like the existing settings form.
+- History is shown in Homebridge settings, not as a custom graph in Apple Home. It does not affect thermostat tile updates or require cache deletion.
+
 ### Source sensors on another Raspberry Pi
 
 | Setting | Same Homebridge server | Another Homebridge server |
@@ -91,7 +100,7 @@ The Homebridge startup log lists enabled and disabled sensor names and counts. A
 | Connection | Homebridge UI REST API | Homebridge UI REST API |
 | Authentication | Source UI credentials | Source UI credentials |
 
-If the source Homebridge UI runs with authentication disabled, use **No Auth** instead. The machine running Temperature Tile must be able to reach the source UI over your local network. The plugin connects to one source Homebridge server at a time; its child bridges are included when using the UI API.
+If the source Homebridge UI runs with authentication disabled, use **No Auth** instead. Prefer the UI REST API. The optional Insecure API and Hybrid choices require the source server to permit direct accessory access and are not needed for normal UI API operation. Do not expose Homebridge ports to the internet. The machine running Temperature Tile must be able to reach the source UI over your local network. The plugin connects to one source Homebridge server at a time; its child bridges are included when using the UI API.
 
 ## Pin a tile to Apple Home
 
@@ -129,13 +138,25 @@ This prevents the Matter converter from exporting the read-only thermostat tiles
 
 ## Development and releases
 
+The verification CI checks Node.js 22, 24 and 26 with Homebridge 2.x, plus a Homebridge 1.x compatibility job. Runtime dependencies are audited before publication. GitHub releases with version-specific changelogs are created after npm confirms the correct release channel. Beta releases are marked as prereleases.
+
+The repository contains only the Homebridge plugin and its native local settings UI. Build and test from the `plugin` directory; there is no separate website to build.
+
+```bash
+cd plugin
+npm install --no-audit --no-fund
+npm run build
+node --test test/*.test.cjs
+npm pack --dry-run
+```
+
 - All development happens on `test`. Add changes under `## Unreleased` in `plugin/CHANGELOG.md` and leave `plugin/package.json` at the current stable version.
-- The test workflow validates the build, then publishes a sequential next-patch beta (for example, `1.0.9-beta.1`, `1.0.9-beta.2`) to the `beta` dist-tag only. The stable `latest` tag is not changed.
+- The test workflow validates the build, then publishes a sequential next-patch beta (for example, `1.0.10-beta.1`, `1.0.10-beta.2`) to the `beta` dist-tag only. The stable `latest` tag is not changed.
 - After testing, bump `plugin/package.json` to the next stable version, finalize the changelog entry for that version, and promote the tested changes to `main`. The stable workflow validates and publishes only to `latest`. Sync `test` to the released `main` before beginning another development cycle.
 - Approve any staged versions on npm if the registry requires maintainer review. A staged version is not live until its dist-tag is verified.
 - Only the `main` and `test` branches are used for releases. All updates use `homebridge-temperature-tile`.
 
-Licensed under Apache-2.0.
+Licensed under [Apache-2.0](LICENSE).
 
 ## Security and privacy
 

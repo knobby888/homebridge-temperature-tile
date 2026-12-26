@@ -1,0 +1,144 @@
+name: Temperature Tile validation
+on:
+  push:
+    branches: [test]
+  pull_request:
+    branches: [main, test]
+  workflow_dispatch:
+concurrency:
+  group: temp-tile-validation-${{ github.ref }}
+  cancel-in-progress: false
+permissions:
+  contents: read
+jobs:
+  plugin:
+    name: Validate Node ${{ matrix.node }} / Homebridge ${{ matrix.homebridge }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        node: [22, 24, 26]
+        homebridge: ['2']
+        include:
+          - node: 22
+            homebridge: '1'
+    outputs:
+      has_unreleased: ${{ steps.release-notes.outputs.has_unreleased }}
+    defaults:
+      run:
+        working-directory: plugin
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+      - run: node scripts/check-source-safety.cjs
+      - name: Install selected Homebridge version
+        run: npm install --no-audit --no-fund --save-dev homebridge@${{ matrix.homebridge }}
+      - name: Audit production dependencies
+        run: npm audit --omit=dev --audit-level=high
+      - run: npm run build
+      - run: node -e "const p = require('./dist/index.js'); if (typeof p !== 'function') process.exit(1);"
+      - run: node --test test/*.test.cjs
+      - run: npm pack --dry-run
+      - name: Check for new beta release notes
+        id: release-notes
+        run: |
+          if grep -qx '## Unreleased' CHANGELOG.md; then
+            echo 'has_unreleased=true' >> "$GITHUB_OUTPUT"
+          else
+            echo 'has_unreleased=false' >> "$GITHUB_OUTPUT"
+          fi
+  beta:
+    name: Publish beta to npm
+    permissions:
+      contents: write
+      id-token: write
+    needs: [plugin]
+    if: github.ref == 'refs/heads/test' && needs.plugin.outputs.has_unreleased == 'true' && (github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && !contains(github.event.head_commit.message, '[skip beta]')))
+    concurrency:
+      group: temperature-tile-npm
+      cancel-in-progress: false
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: plugin
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          # Do not generate a token-based .npmrc; publishing uses OIDC.
+      - name: Use OIDC-compatible npm CLI
+        run: npm install -g npm@11.21.3
+      - run: node scripts/check-source-safety.cjs
+      - run: npm install --no-audit --no-fund
+      - run: npm audit --omit=dev --audit-level=high
+      - name: Verify official package and stable base
+        run: |
+          npm view homebridge-temperature-tile dist-tags --json --prefer-online > "$RUNNER_TEMP/temptile-before-tags.json"
+          node -e "const p = require('./package.json'); const t = require(process.env.RUNNER_TEMP + '/temptile-before-tags.json'); if (p.name !== 'homebridge-temperature-tile' || p.version !== t.latest) throw new Error('Sync test with the current stable release before publishing a beta');"
+      - name: Set sequential beta version
+        run: |
+          npm view homebridge-temperature-tile versions --json --prefer-online > "$RUNNER_TEMP/temptile-before-versions.json"
+          BASE="$(node -p "require('./package.json').version")"
+          VERSION="$(node scripts/next-beta-version.cjs "$BASE" "$RUNNER_TEMP/temptile-before-versions.json" "$RUNNER_TEMP/temptile-before-tags.json")"
+          npm version "$VERSION" --no-git-tag-version --ignore-scripts
+      - name: Prepare versioned changelog
+        run: node scripts/prepare-changelog.cjs
+      - run: npm run build
+      - run: node --test test/*.test.cjs
+      - name: Verify beta entry point and version
+        run: |
+          node -e "const p = require('./dist/index.js'); const v = require('./package.json').version; if (typeof p !== 'function' || require('./dist/settings.js').PLUGIN_NAME !== 'homebridge-temperature-tile' || require('./dist/settings.js').PLATFORM_NAME !== 'TempTile' || !v.includes('-beta.') || require('./dist/settings.js').PLUGIN_VERSION !== v) process.exit(1);"
+          npm pack --dry-run --json > "$RUNNER_TEMP/temptile-pack.json"
+          node -e "const p = require(process.env.RUNNER_TEMP + '/temptile-pack.json')[0]; if (p.name !== 'homebridge-temperature-tile') throw new Error('Wrong package identity'); for (const path of ['LICENSE', 'CHANGELOG.md', 'homebridge-ui/server.js', 'homebridge-ui/public/index.html', 'homebridge-ui/public/settings.js', 'homebridge-ui/public/sensor-model.js', 'homebridge-ui/public/history.js', 'dist/history.js', 'dist/sensorMatching.js']) if (!p.files.some(f => f.path === path)) throw new Error(path + ' missing from package');"
+      - name: Publish only to beta channel
+        run: |
+          if [ -z "${ACTIONS_ID_TOKEN_REQUEST_URL:-}" ] || [ -z "${ACTIONS_ID_TOKEN_REQUEST_TOKEN:-}" ]; then
+            echo 'GitHub Actions did not provide an OIDC identity.'
+            exit 1
+          fi
+          unset NODE_AUTH_TOKEN NPM_TOKEN
+          export NPM_CONFIG_USERCONFIG="$RUNNER_TEMP/npm-oidc-only.npmrc"
+          printf 'registry=https://registry.npmjs.org/\n' > "$NPM_CONFIG_USERCONFIG"
+          # Keep verbose authentication diagnostics private; emit only safe status summaries.
+          if npm publish --registry https://registry.npmjs.org/ --access public --tag beta --loglevel verbose > "$RUNNER_TEMP/npm-publish.log" 2>&1; then
+            echo 'npm accepted publication.'
+          else
+            node - "$RUNNER_TEMP/npm-publish.log" <<'NODE'
+          const fs = require('node:fs');
+          const log = fs.readFileSync(process.argv[2], 'utf8');
+          for (const line of log.split('\n')) {
+            if (/npm (?:error|ERR!) code [A-Z0-9]+/.test(line)) console.log(line.match(/npm (?:error|ERR!) code [A-Z0-9]+/)[0]);
+            if (/oidc.*Successfully retrieved and set token/i.test(line)) console.log('OIDC: token exchange succeeded.');
+            if (/oidc.*Failed to fetch id_token.*invalid response/i.test(line)) console.log('OIDC: GitHub identity endpoint returned an invalid response.');
+            if (/oidc.*Failed to fetch id_token.*missing value/i.test(line)) console.log('OIDC: GitHub identity endpoint returned no token.');
+            if (/oidc.*Failed token exchange request/i.test(line)) {
+              console.log('OIDC: npm rejected the identity exchange.');
+              const reason = line.split('body message: ')[1] || '';
+              const words = ['not found','trusted publisher','workflow','repository','permission','expired','audience','not authorized','invalid token','2fa'];
+              for (const word of words) if (reason.toLowerCase().includes(word)) console.log('OIDC response category: ' + word);
+            }
+            if (/oidc.*missing the token in the response body/i.test(line)) console.log('OIDC: npm response did not contain a token.');
+            if (/http fetch POST \d{3} .*\/oidc\/token\/exchange\//i.test(line)) console.log('OIDC exchange HTTP status: ' + line.match(/http fetch POST (\d{3})/i)[1]);
+            if (/oidc.*Failure with message/i.test(line)) console.log('OIDC: authentication failed before publication.');
+          }
+          NODE
+            exit 1
+          fi
+      - name: Verify beta and unchanged stable tag
+        run: |
+          for i in $(seq 1 36); do
+            npm view homebridge-temperature-tile dist-tags --json --prefer-online > "$RUNNER_TEMP/temptile-after-tags.json"
+            if node -e "const t = require(process.env.RUNNER_TEMP + '/temptile-after-tags.json'); const before = require(process.env.RUNNER_TEMP + '/temptile-before-tags.json'); const v = require('./package.json').version; console.log(JSON.stringify(t)); if (t.latest !== before.latest || t.beta !== v) process.exit(1);"; then
+              exit 0
+            fi
+            sleep 5
+          done
+          echo 'Could not verify beta and unchanged stable tags. If staged, approve on npm before rerunning.'
+          exit 1
+      - name: Create GitHub prerelease
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash scripts/github-release.sh beta

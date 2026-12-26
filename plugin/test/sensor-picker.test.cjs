@@ -2,6 +2,7 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const model = require('../homebridge-ui/public/sensor-model.js');
 const { TempTilePlatform } = require('../dist/platform.js');
+const { matchesSensor } = require('../dist/sensorMatching.js');
 const kitchen = { id: 'a', uniqueId: 'a', sourceName: 'Kitchen Temperature', accessoryName: 'Kitchen', temperatureC: 20, humidity: 55, source: 'ui_api' };
 const bedroom = { id: 'b', uniqueId: 'b', sourceName: 'Bedroom Temperature', accessoryName: 'Bedroom', temperatureC: 18, source: 'ui_api' };
 const discovered = [kitchen, bedroom];
@@ -56,5 +57,36 @@ test('picker matching remains in sync with the existing platform implementation'
       const actual = TempTilePlatform.prototype.findOverride.call({ options: { sensors: [entry] } }, sensor);
       assert.equal(model.matches(entry, sensor), Boolean(actual));
     }
+  }
+});
+
+test('shared matching preserves configured order, name fallback and exact IDs, including incomplete entries', () => {
+  for (const [entry, sensor, expected] of [
+    [{ uniqueId: 'a', sourceName: 'Renamed' }, kitchen, true],
+    [{ uniqueId: 'old', sourceName: ' KITCHEN ' }, kitchen, true],
+    [{ sourceName: ' Kitchen Temperature ' }, kitchen, true],
+    [{ sourceName: '' }, kitchen, false],
+    [{ uniqueId: 'A', sourceName: 'Other' }, kitchen, false],
+    [{}, kitchen, false],
+    [null, kitchen, false],
+    [{ sourceName: 'Kitchen' }, null, false],
+    [{ sourceName: 'Kitchen' }, { accessoryName: 123 }, false],
+  ]) {
+    assert.equal(matchesSensor(entry, sensor), expected);
+    assert.equal(model.matches(entry, sensor), expected);
+  }
+  const first = { sourceName: ' kitchen ', enabled: false };
+  const second = { uniqueId: 'a', sourceName: 'Old name' };
+  assert.equal(TempTilePlatform.prototype.findOverride.call({
+    options: { sensors: [null, first, second] },
+  }, kitchen), first);
+});
+
+test('live status preserves the runtime calibration fallback for numeric and invalid offsets', () => {
+  for (const [offsetC, expected] of [
+    [undefined, 20], [0, 20], [1.25, 21.25], [-2.5, 17.5], ['1.5', 21.5], ['invalid', 20], [Infinity, 20],
+  ]) {
+    const [status] = model.configuredStatus({ sensors: [{ sourceName: 'Kitchen', offsetC }] }, [kitchen], false);
+    assert.equal(status.temperatureC, expected);
   }
 });
