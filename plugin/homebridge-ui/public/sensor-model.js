@@ -51,7 +51,7 @@
     const config = blocks[0] || initialConfig();
     const result = selection(config, sensor, sensors);
     if (!result.entry) throw new Error(result.reason);
-    return [{ ...config, sensors: [...entries(config), result.entry] }];
+    return [{ ...config, sensors: [...entries(config).filter(entry => name(entry?.sourceName) || name(entry?.uniqueId)), result.entry] }];
   }
   function missingCredentials(config) {
     return config?.connectionMode !== 'insecure_api' && config?.ui?.authMode === 'credentials' &&

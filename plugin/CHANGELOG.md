@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Remove empty sensor placeholders when adding discovered sensors, preserving existing named and ID-based selectors.
+
 - Default new setups to Username & Password, explain required login details and prevent discovery with missing credentials.
 - Add multiple sensors in one operation with checkboxes, select all shown, deselect all and duplicate protection.
 - Allow ten minutes for beta npm tag verification.

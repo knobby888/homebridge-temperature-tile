@@ -371,7 +371,7 @@ test('fresh install uses a standalone schema form and scans the unsaved connecti
   const connection = { host: '192.0.2.10', port: 8581, authMode: 'credentials', username: 'test', password: 'example' };
   const scan = ui.element('open').events.click();
   // Model the connection edit arriving during the native form debounce.
-  ui.forms[0].change({ ...ui.forms[0].data, ui: connection, pollIntervalSeconds: 240 });
+  ui.forms[0].change({ ...ui.forms[0].data, ui: connection, pollIntervalSeconds: 240, sensors: [{ enabled: true, offsetC: 0 }] });
   assert.equal(ui.saveDisabled, true);
   await ui.fireTimer();
   await scan;
@@ -432,4 +432,11 @@ test('bulk selection skips configured sensors and deselects all without saving',
   await ui.click('add');
   assert.deepEqual(ui.blocks[0].sensors.map(s => s.sourceName), ['Kitchen', 'Bedroom', 'Lounge']);
   assert.equal(ui.saves, 0);
+});
+
+ test('adding sensors removes empty placeholders but preserves existing selectors', () => {
+  const existing = [{ sourceName: 'Existing', enabled: false, offsetC: 2 }, { uniqueId: 'legacy' }];
+  const sensor = { id: 'k', sourceName: 'Kitchen', uniqueId: 'k' };
+  const [next] = model.addMany([{ sensors: [{}, { sourceName: '  ', enabled: true }, ...existing] }], [sensor], [sensor]);
+  assert.deepEqual(next.sensors, [...existing, { sourceName: 'Kitchen', uniqueId: 'k', enabled: true, offsetC: 0 }]);
 });
