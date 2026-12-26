@@ -1,5 +1,10 @@
 # Temperature Tile changelog
 
+## Unreleased
+
+- Fix fresh installations: display the same connection, sensor and advanced settings immediately using Homebridge’s standalone schema form. Discover and add sensors using unsaved connection details, then save once.
+- Wait for pending connection edits before explicit sensor scans and preserve existing configurations, accessory identities, history and background polling. No automatic discovery or saving.
+
 ## 1.0.9
 
 - Establish the official source repository with a clean history and source-only commits, including a privacy check before validation and publication.
