@@ -15,6 +15,7 @@ function settingsHarness(initial, options = {}) {
   const timers = new Map();
   let timerId = 0;
   let pendingRequest, pendingRead;
+  let forms = [], saveDisabled = false;
 
   function element() {
     return {
@@ -52,11 +53,26 @@ function settingsHarness(initial, options = {}) {
     async request(endpoint, payload) {
       requests.push({ endpoint, payload: structuredClone(payload) });
       if (options.deferRequest && !pendingRequest) await new Promise(resolve => { pendingRequest = resolve; });
-      return { sensors: [], checkedAt: Date.now() };
+      return { sensors: options.sensors || [], checkedAt: Date.now() };
     },
     async savePluginConfig() { saves++; throw new Error('Must not save automatically'); },
     addEventListener(name, fn) { hbEvents[name] = fn; },
   };
+  if (options.standalone) Object.assign(hb, {
+    async getPluginConfigSchema() { return structuredClone(schema); },
+    hideSchemaForm() {},
+    disableSaveButton() { saveDisabled = true; },
+    enableSaveButton() { saveDisabled = false; },
+    createForm(formSchema, data) {
+      const form = {
+        schema: structuredClone(formSchema), data: structuredClone(data),
+        onChange(fn) { this.change = fn; },
+        end() { this.ended = true; },
+      };
+      forms.push(form);
+      return form;
+    },
+  });
   const window = { homebridge: hb, TempTileSensorModel: model, addEventListener(name, fn) { windowEvents[name] = fn; } };
   vm.runInNewContext(source, {
     window, document,
@@ -65,10 +81,17 @@ function settingsHarness(initial, options = {}) {
   });
   const settle = () => new Promise(resolve => setImmediate(resolve));
   return {
-    hb, writes, shows, requests, settle, element: id => document.getElementById('tt-' + id),
+    hb, writes, shows, requests, settle, forms, get saveDisabled() { return saveDisabled; }, element: id => document.getElementById('tt-' + id),
     timers, documentEvents, windowEvents, hbEvents,
     visibility(hidden) { document.hidden = hidden; documentEvents.visibilitychange(); },
     fireTimer() { const [id, timer] = timers.entries().next().value; timers.delete(id); return timer.fn(); },
+    async click(id) {
+      const pending = document.getElementById('tt-' + id).events.click();
+      const debounce = [...timers.entries()].find(([, timer]) => timer.delay === 300);
+      if (debounce) { timers.delete(debounce[0]); debounce[1].fn(); }
+      await pending;
+      await settle();
+    },
     finishRequest() { pendingRequest?.(); },
     finishRead() { pendingRead?.(); },
     get blocks() { return blocks; }, get saves() { return saves; },
@@ -86,14 +109,13 @@ test('fresh custom settings mount seeds only an unsaved empty sensor draft and r
   assert.equal(ui.shows.at(-1), 1, 'native form is shown after the platform block exists');
   assert.equal(ui.requests.length, 0, 'no automatic discovery on a fresh install');
   assert.equal(ui.saves, 0);
-  assert.match(ui.element('message').textContent, /Set up Connection below/);
+  assert.match(ui.element('message').textContent, /Enter BOTH/);
+  assert.equal(ui.element('open').disabled, true);
   assert.equal(schema.layout[0].title, 'Connection');
   assert.equal(schema.layout[0].expanded, true);
   assert.equal(schema.layout[0].items[0].key, 'connectionMode');
-  await ui.element('open').events.click();
-  await ui.settle();
-  assert.equal(ui.requests.length, 1, 'discovery occurs only after clicking Find sensors');
-  assert.deepEqual(ui.requests[0].payload.ui, model.initialConfig().ui);
+  await ui.click('open');
+  assert.equal(ui.requests.length, 0, 'missing credentials prevent discovery');
   assert.equal(ui.writes.length, 1, 'refresh must not rewrite the draft');
   assert.equal(ui.saves, 0);
 });
@@ -163,7 +185,7 @@ test('dropdowns require a valid choice and retain the real No Auth mode', () => 
   assert.ok(props.ui.required.includes('authMode'));
   assert.equal(Object.hasOwn(props.ui.properties.authMode, 'required'), false);
   assert.deepEqual(props.ui.properties.authMode.oneOf.map(option => option.enum[0]), ['noauth', 'credentials']);
-  assert.equal(model.initialConfig().ui.authMode, 'noauth');
+  assert.equal(model.initialConfig().ui.authMode, 'credentials');
   for (const key of fields) assert.equal(model.initialConfig()[key], props[key].default);
   const connection = schema.layout[0];
   const ui = connection.items.find(item => item.title === 'Homebridge UI API');
@@ -227,7 +249,7 @@ test('platform name is hidden, defaults to Temperature Tile, and does not block 
   }
 });
 
-const configured = () => [{ ...model.initialConfig(), sensors: [{ sourceName: 'Kitchen' }] }];
+const configured = () => [{ ...model.initialConfig(), ui: { ...model.initialConfig().ui, authMode: 'noauth' }, sensors: [{ sourceName: 'Kitchen' }] }];
 
 test('visible settings refresh every 30 seconds; a hidden tab cancels the timer and resumes immediately', async () => {
   const ui = settingsHarness(configured());
@@ -335,4 +357,86 @@ test('JSON Schema uses required arrays at object level and preserves layout requ
   assert.equal(schema.layout[0].items[0].required, true);
   assert.equal(schema.schema.properties.sensors.items.properties.sourceName.type, 'string');
   assert.deepEqual(schema.layout[1].items[0].items[0], { key: 'sensors[].sourceName', required: true });
+});
+
+test('fresh install uses a standalone schema form and scans the unsaved connection in the same modal', async () => {
+  const available = { id: 'k', sourceName: 'Kitchen', uniqueId: 'k', temperatureC: 21 };
+  const ui = settingsHarness([], { standalone: true, sensors: [available, { id: 'b', sourceName: 'Bedroom', uniqueId: 'b', temperatureC: 19 }] });
+  await ui.settle();
+  assert.equal(ui.forms.length, 1);
+  assert.equal(ui.shows.length, 0, 'do not depend on the native form being visible on a new install');
+  assert.deepEqual(ui.forms[0].schema.layout, schema.layout);
+  assert.deepEqual(ui.forms[0].data, model.initialConfig());
+  assert.equal(ui.requests.length, 0);
+  const connection = { host: '192.0.2.10', port: 8581, authMode: 'credentials', username: 'test', password: 'example' };
+  const scan = ui.element('open').events.click();
+  // Model the connection edit arriving during the native form debounce.
+  ui.forms[0].change({ ...ui.forms[0].data, ui: connection, pollIntervalSeconds: 240, sensors: [{ enabled: true, offsetC: 0 }] });
+  assert.equal(ui.saveDisabled, true);
+  await ui.fireTimer();
+  await scan;
+  await ui.settle();
+  assert.deepEqual(ui.requests[0].payload.ui, connection);
+  assert.equal(ui.saveDisabled, false);
+  assert.equal(ui.element('choice').children.length, 2);
+  ui.element('all').events.click();
+  await ui.click('add');
+  assert.equal(ui.forms.length, 2);
+  assert.equal(ui.forms[0].ended, true);
+  assert.equal(ui.forms[1].data.sensors[0].sourceName, 'Kitchen');
+  assert.equal(ui.blocks[0].pollIntervalSeconds, 240);
+  assert.deepEqual(ui.blocks[0].ui, connection);
+  assert.equal(ui.saves, 0);
+  assert.equal(ui.saveDisabled, false);
+  // A stale event from the retired form cannot remove the just-added sensor.
+  ui.forms[0].change({ ...model.initialConfig(), ui: connection });
+  await ui.settle();
+  assert.equal(ui.blocks[0].sensors.length, 2);
+});
+
+test('existing configuration still uses the native schema even when standalone forms are supported', async () => {
+  const original = configured();
+  const ui = settingsHarness(original, { standalone: true });
+  await ui.settle();
+  assert.equal(ui.forms.length, 0);
+  assert.equal(ui.shows.at(-1), 1);
+  assert.deepEqual(ui.blocks, original);
+  assert.equal(ui.writes.length, 0);
+});
+
+test('new setup retries a failed draft update without creating a saved configuration', async () => {
+  const ui = settingsHarness([], { standalone: true, failFirstUpdate: true });
+  await ui.settle();
+  assert.equal(ui.forms.length, 0);
+  assert.equal(ui.saveDisabled, true);
+  await ui.click('refresh');
+  assert.equal(ui.forms.length, 1);
+  assert.equal(ui.saveDisabled, false);
+  assert.equal(ui.saves, 0);
+});
+
+test('bulk selection skips configured sensors and deselects all without saving', async () => {
+  const ui = settingsHarness(configured(), { sensors: [
+    { id: 'k', sourceName: 'Kitchen', temperatureC: 21 },
+    { id: 'b', sourceName: 'Bedroom', temperatureC: 19 },
+    { id: 'l', sourceName: 'Lounge', temperatureC: 20 },
+  ] });
+  await ui.settle();
+  await ui.click('open');
+  assert.equal(ui.element('choice').children[0].children[0].disabled, true);
+  ui.element('all').events.click();
+  assert.equal(ui.element('add').disabled, false);
+  ui.element('none').events.click();
+  assert.equal(ui.element('add').disabled, true);
+  ui.element('all').events.click();
+  await ui.click('add');
+  assert.deepEqual(ui.blocks[0].sensors.map(s => s.sourceName), ['Kitchen', 'Bedroom', 'Lounge']);
+  assert.equal(ui.saves, 0);
+});
+
+ test('adding sensors removes empty placeholders but preserves existing selectors', () => {
+  const existing = [{ sourceName: 'Existing', enabled: false, offsetC: 2 }, { uniqueId: 'legacy' }];
+  const sensor = { id: 'k', sourceName: 'Kitchen', uniqueId: 'k' };
+  const [next] = model.addMany([{ sensors: [{}, { sourceName: '  ', enabled: true }, ...existing] }], [sensor], [sensor]);
+  assert.deepEqual(next.sensors, [...existing, { sourceName: 'Kitchen', uniqueId: 'k', enabled: true, offsetC: 0 }]);
 });

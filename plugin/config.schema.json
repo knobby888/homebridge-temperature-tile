@@ -36,7 +36,7 @@
               "default": true
             },
             "offsetC": {
-              "title": "Temperature offset (°C)",
+              "title": "Temperature offset (\u00b0C)",
               "type": "number",
               "default": 0
             }
@@ -97,7 +97,7 @@
           "authMode": {
             "title": "Authentication Mode",
             "type": "string",
-            "default": "noauth",
+            "default": "credentials",
             "oneOf": [
               {
                 "title": "No Auth (when Homebridge UI auth is disabled)",
@@ -114,18 +114,20 @@
             ]
           },
           "username": {
-            "title": "UI Username",
+            "title": "Homebridge Username (required)",
             "type": "string",
             "condition": {
               "functionBody": "return model.ui && model.ui.authMode === 'credentials';"
-            }
+            },
+            "description": "Enter the username you use to sign in to the Homebridge web interface."
           },
           "password": {
-            "title": "UI Password",
+            "title": "Homebridge Password (required)",
             "type": "string",
             "condition": {
               "functionBody": "return model.ui && model.ui.authMode === 'credentials';"
-            }
+            },
+            "description": "Enter the password you use to sign in to the Homebridge web interface."
           }
         },
         "required": [
@@ -162,13 +164,13 @@
         "default": "C",
         "oneOf": [
           {
-            "title": "Celsius (°C)",
+            "title": "Celsius (\u00b0C)",
             "enum": [
               "C"
             ]
           },
           {
-            "title": "Fahrenheit (°F)",
+            "title": "Fahrenheit (\u00b0F)",
             "enum": [
               "F"
             ]
@@ -212,7 +214,7 @@
         "maximum": 1440
       },
       "allowDecimalTargetStep": {
-        "title": "Use 0.1°C precision",
+        "title": "Use 0.1\u00b0C precision",
         "type": "boolean",
         "default": true
       },
@@ -294,6 +296,7 @@
       "key": "sensors",
       "title": "Temperature sensors",
       "buttonText": "Add sensor",
+      "minItems": 0,
       "items": [
         {
           "type": "fieldset",
@@ -380,5 +383,5 @@
     }
   ],
   "customUi": true,
-  "footerDisplay": "### What’s new in Temperature Tile 1.0.9\n\n- Establish the official source repository with a clean history and source-only commits, including a privacy check before validation and publication.\n\n- Prepare for Homebridge verification: add source and support metadata, bundle the Apache 2.0 licence, and correct JSON Schema required fields without changing the settings layout.\n- Keep a fresh unconfigured platform idle; catch unexpected Homebridge accessory errors and retry on the next poll without changing cached accessory identities or saved settings.\n- Validate on supported Node.js releases with Homebridge 1.x and 2.x, audit runtime dependencies, and create versioned GitHub releases after npm publication and tag verification.\n\n- Pause live settings sensor requests when the browser tab is hidden, stop on settings closure, and refresh on return. Background tile polling and on-demand history are unchanged.\n\n- Keep the repository focused on the local Homebridge plugin and native settings UI.\n- Share runtime and history sensor matching without changing existing selection rules, accessory identities or calibration. Keep the settings picker covered by regression tests.\n- Simplify release workflows, verify the history and matching files are packaged, and allow up to three minutes for npm tag propagation.\n- Updated development documentation.\n\n- Add optional local temperature and humidity history for selected sensors. Enable recording under Advanced; view 24-hour, 7-day and 30-day charts, including minimum, maximum and average.\n- Record successful calibrated readings at most once per five-minute interval, without additional sensor requests. History survives restarts, shows gaps for missed readings and prunes expired daily files while recording.\n- Keep history disabled by default, use append-only local storage with no new dependencies, and isolate storage failures from existing thermostat tiles, settings and cache identities."
+  "footerDisplay": "### What\u2019s new in Temperature Tile 1.0.9\n\n- Establish the official source repository with a clean history and source-only commits, including a privacy check before validation and publication.\n\n- Prepare for Homebridge verification: add source and support metadata, bundle the Apache 2.0 licence, and correct JSON Schema required fields without changing the settings layout.\n- Keep a fresh unconfigured platform idle; catch unexpected Homebridge accessory errors and retry on the next poll without changing cached accessory identities or saved settings.\n- Validate on supported Node.js releases with Homebridge 1.x and 2.x, audit runtime dependencies, and create versioned GitHub releases after npm publication and tag verification.\n\n- Pause live settings sensor requests when the browser tab is hidden, stop on settings closure, and refresh on return. Background tile polling and on-demand history are unchanged.\n\n- Keep the repository focused on the local Homebridge plugin and native settings UI.\n- Share runtime and history sensor matching without changing existing selection rules, accessory identities or calibration. Keep the settings picker covered by regression tests.\n- Simplify release workflows, verify the history and matching files are packaged, and allow up to three minutes for npm tag propagation.\n- Updated development documentation.\n\n- Add optional local temperature and humidity history for selected sensors. Enable recording under Advanced; view 24-hour, 7-day and 30-day charts, including minimum, maximum and average.\n- Record successful calibrated readings at most once per five-minute interval, without additional sensor requests. History survives restarts, shows gaps for missed readings and prunes expired daily files while recording.\n- Keep history disabled by default, use append-only local storage with no new dependencies, and isolate storage failures from existing thermostat tiles, settings and cache identities."
 }

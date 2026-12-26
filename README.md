@@ -77,10 +77,12 @@ The Homebridge startup log lists enabled and disabled sensor names and counts. A
 ## Configure in Homebridge
 
 1. Open **Plugins → Temperature Tile → Settings**.
-2. On first open, the connection and sensor form is initialized as an unsaved draft named Temperature Tile. The platform name is hidden; existing custom platform names are preserved. Under **Connection**, the first section of the settings form, select the Homebridge UI REST API and enter the source Homebridge host, port and authentication details.
-3. Click **Find sensors**, search and choose a temperature sensor, then click **Add selected sensor**. Alternatively, use the manual sensor form below.
+2. On first open, the beta presents the connection and sensor form immediately, as an unsaved draft named Temperature Tile. The platform name is hidden; existing custom platform names are preserved. Under **Connection**, the first section of the settings form, select the Homebridge UI REST API and enter the source Homebridge host and port if different from the defaults. Username & Password is the default for new installations: enter both credentials used to sign in to your Homebridge web interface. Select No Auth only if authentication is disabled.
+3. Without saving or closing the settings, click **Find sensors**, tick one or more temperature sensors (or use **Select all shown**), then click **Add Selected Devices**, or use the manual sensor form below.
 4. Optionally set each tile's own name, enablement and temperature offset. Temperature Tile uses the selected name without appending a suffix.
-5. Click **Save** and restart Homebridge or the affected child bridge as prompted.
+5. Click **Save** once and restart Homebridge or the affected child bridge as prompted.
+
+**Older releases (1.0.9 and earlier):** if Connection is missing on first open, save the empty settings and reopen them. Enter the connection details, save, and reopen again before finding sensors. The beta removes these extra save-and-reopen steps.
 
 ### Temperature history (beta)
 
