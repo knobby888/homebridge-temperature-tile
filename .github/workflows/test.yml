@@ -129,7 +129,7 @@ jobs:
           fi
       - name: Verify beta and unchanged stable tag
         run: |
-          for i in $(seq 1 36); do
+          for i in $(seq 1 120); do
             npm view homebridge-temperature-tile dist-tags --json --prefer-online > "$RUNNER_TEMP/temptile-after-tags.json"
             if node -e "const t = require(process.env.RUNNER_TEMP + '/temptile-after-tags.json'); const before = require(process.env.RUNNER_TEMP + '/temptile-before-tags.json'); const v = require('./package.json').version; console.log(JSON.stringify(t)); if (t.latest !== before.latest || t.beta !== v) process.exit(1);"; then
               exit 0

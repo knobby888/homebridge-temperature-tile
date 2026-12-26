@@ -7,6 +7,7 @@
   let blocks = [], sensors = [], snapshotKey = '', checkedAt, failed = false;
   let busy = false, adding = false, timer, disposed = false, draftReady = false;
   let candidates = [];
+  const selectedIds = new Set();
   let setupForm, setupSchema, setupGeneration = 0;
   let staged = Promise.resolve(), stageError = false, stageRevision = 0;
   const waitForEdits = () => new Promise(resolve => setTimeout(resolve, 300));
@@ -105,40 +106,57 @@
       cardText(body, row.status, 'small ' + (row.status === 'Available' ? 'text-success' : 'text-muted'));
     }
     $('refresh').disabled = busy || adding;
-    $('open').disabled = busy || adding;
+    $('open').disabled = busy || adding || model.missingCredentials(config());
     $('message').textContent = busy ? 'Checking Homebridge…' :
       !draftReady ? 'Configuration could not be initialized. Click Refresh to retry.' :
       stageError ? 'Could not update the configuration draft. Click Refresh to retry.' :
       blocks.length > 1 ? 'Multiple platform configurations: use the manual form below.' :
+      model.missingCredentials(config()) ? 'Enter BOTH your Homebridge username and password in Connection below before finding sensors.' :
       failed ? 'Connection unavailable. Check the connection settings below and refresh.' :
       !rows.length ? 'No configured sensors. Set up Connection below, then use Find sensors or manual entry.' :
       current && checkedAt ? 'Checked at ' + new Date(checkedAt).toLocaleTimeString() + ' · Refreshes every 30 seconds while visible.' :
       'Waiting for the next sensor check.';
     if (!pickerOpen()) return;
-    const selected = candidates[$('choice').selectedIndex]?.id;
+    if (!current || failed) selectedIds.clear();
+    for (const id of selectedIds) {
+      const sensor = sensors.find(item => item.id === id);
+      if (!sensor || model.selection(config(), sensor, sensors).reason) selectedIds.delete(id);
+    }
     const search = $('search').value.trim().toLowerCase();
     candidates = (current && !failed ? sensors : []).filter(sensor =>
       [sensor.sourceName, sensor.accessoryName, sensor.uniqueId].some(value => String(value || '').toLowerCase().includes(search)));
     $('choice').replaceChildren();
-    for (const [i, sensor] of candidates.entries()) {
+    for (const sensor of candidates) {
       const result = model.selection(config(), sensor, sensors);
-      const option = document.createElement('option');
-      option.value = String(i);
+      const label = document.createElement('label');
+      label.className = 'd-flex align-items-center gap-2 py-2 border-bottom';
+      const input = document.createElement('input');
+      input.type = 'checkbox';
+      input.disabled = busy || adding || Boolean(result.reason);
+      input.checked = selectedIds.has(sensor.id);
+      input.addEventListener('change', () => {
+        if (input.checked) selectedIds.add(sensor.id); else selectedIds.delete(sensor.id);
+        updateAdd();
+      });
+      label.appendChild(input);
       const accessory = sensor.accessoryName && sensor.accessoryName !== sensor.sourceName ? ' · ' + sensor.accessoryName : '';
-      option.textContent = sensor.sourceName + accessory + ' · ' + temperature(sensor.temperatureC) +
-        (result.reason ? ' (' + result.reason + ')' : '');
-      option.disabled = Boolean(result.reason);
-      option.selected = !option.disabled && sensor.id === selected;
-      $('choice').appendChild(option);
+      cardText(label, sensor.sourceName + accessory + ' · ' + temperature(sensor.temperatureC) +
+        (result.reason ? ' (' + result.reason + ')' : ''), 'small');
+      $('choice').appendChild(label);
     }
-    $('picker-message').textContent = busy ? 'Checking available sensors…' :
-      failed ? 'Cannot read sensors. Check the connection settings.' :
-      candidates.length ? 'Choose one source, then select Add.' : 'No matching temperature sensors.';
     updateAdd();
   }
   function updateAdd() {
-    const sensor = candidates[$('choice').selectedIndex];
-    $('add').disabled = busy || adding || stageError || blocks.length > 1 || !sensor || Boolean(model.selection(config(), sensor, sensors).reason);
+    const eligible = candidates.filter(sensor => !model.selection(config(), sensor, sensors).reason);
+    const blocked = busy || adding || stageError || failed || blocks.length > 1 || model.missingCredentials(config());
+    $('all').disabled = blocked || !eligible.length;
+    $('none').disabled = blocked || !selectedIds.size;
+    $('add').disabled = blocked || !selectedIds.size;
+    $('picker-message').textContent = busy ? 'Checking available sensors…' :
+      model.missingCredentials(config()) ? 'Enter your Homebridge username and password first.' :
+      failed ? 'Cannot read sensors. Check your Homebridge login, host and port, then Refresh.' :
+      selectedIds.size ? selectedIds.size + ' selected (including hidden search results). Click Add Selected Devices.' :
+      candidates.length ? 'Tick the sensors you want to add.' : 'No matching temperature sensors.';
   }
   function schedule() {
     clearTimeout(timer);
@@ -161,6 +179,7 @@
         sensors = []; checkedAt = undefined; failed = false; snapshotKey = key;
         return;
       }
+      if (model.missingCredentials(config())) { sensors = []; checkedAt = undefined; failed = false; snapshotKey = key; return; }
       const response = await hb.request('/sensors', model.connection(config()));
       // Never show readings from an old connection after the settings change.
       if (connectionKey() !== key) return;
@@ -178,8 +197,8 @@
     }
   }
   async function addSensor() {
-    const sensor = candidates[$('choice').selectedIndex];
-    if (!sensor || busy || adding) return;
+    const chosen = sensors.filter(sensor => selectedIds.has(sensor.id));
+    if (!chosen.length || busy || adding) return;
     adding = true;
     render();
     let resultMessage;
@@ -188,7 +207,7 @@
       await waitForEdits();
       await readDraft();
       if (connectionKey() !== snapshotKey || failed) throw new Error('Connection settings changed. Refresh before adding.');
-      const next = model.add(blocks, sensor, sensors);
+      const next = model.addMany(blocks, chosen, sensors);
       // Stage changes only. Do not save, restart or touch the accessory cache.
       if (setupForm) {
         // Recreate the same schema with the added sensor so manual edits see it too.
@@ -201,7 +220,8 @@
         await hb.updatePluginConfig(next);
         blocks = await hb.getPluginConfig();
       }
-      resultMessage = 'Sensor added to the draft. Select Save to apply it.';
+      selectedIds.clear();
+      resultMessage = chosen.length + ' device(s) added. Click Homebridge Save, then restart when prompted.';
     } catch (error) {
       resultMessage = error instanceof Error ? error.message : 'Could not add the sensor. Refresh and try again.';
     } finally {
@@ -219,7 +239,11 @@
   });
   $('close').addEventListener('click', () => { $('picker').hidden = true; schedule(); });
   $('search').addEventListener('input', render);
-  $('choice').addEventListener('change', updateAdd);
+  $('all').addEventListener('click', () => {
+    for (const sensor of candidates) if (!model.selection(config(), sensor, sensors).reason) selectedIds.add(sensor.id);
+    render();
+  });
+  $('none').addEventListener('click', () => { selectedIds.clear(); render(); });
   $('add').addEventListener('click', addSensor);
   hb.addEventListener('configChanged', event => {
     if (!setupForm && !setupSchema && Array.isArray(event.data)) {

@@ -109,13 +109,13 @@ test('fresh custom settings mount seeds only an unsaved empty sensor draft and r
   assert.equal(ui.shows.at(-1), 1, 'native form is shown after the platform block exists');
   assert.equal(ui.requests.length, 0, 'no automatic discovery on a fresh install');
   assert.equal(ui.saves, 0);
-  assert.match(ui.element('message').textContent, /Set up Connection below/);
+  assert.match(ui.element('message').textContent, /Enter BOTH/);
+  assert.equal(ui.element('open').disabled, true);
   assert.equal(schema.layout[0].title, 'Connection');
   assert.equal(schema.layout[0].expanded, true);
   assert.equal(schema.layout[0].items[0].key, 'connectionMode');
   await ui.click('open');
-  assert.equal(ui.requests.length, 1, 'discovery occurs only after clicking Find sensors');
-  assert.deepEqual(ui.requests[0].payload.ui, model.initialConfig().ui);
+  assert.equal(ui.requests.length, 0, 'missing credentials prevent discovery');
   assert.equal(ui.writes.length, 1, 'refresh must not rewrite the draft');
   assert.equal(ui.saves, 0);
 });
@@ -185,7 +185,7 @@ test('dropdowns require a valid choice and retain the real No Auth mode', () => 
   assert.ok(props.ui.required.includes('authMode'));
   assert.equal(Object.hasOwn(props.ui.properties.authMode, 'required'), false);
   assert.deepEqual(props.ui.properties.authMode.oneOf.map(option => option.enum[0]), ['noauth', 'credentials']);
-  assert.equal(model.initialConfig().ui.authMode, 'noauth');
+  assert.equal(model.initialConfig().ui.authMode, 'credentials');
   for (const key of fields) assert.equal(model.initialConfig()[key], props[key].default);
   const connection = schema.layout[0];
   const ui = connection.items.find(item => item.title === 'Homebridge UI API');
@@ -249,7 +249,7 @@ test('platform name is hidden, defaults to Temperature Tile, and does not block 
   }
 });
 
-const configured = () => [{ ...model.initialConfig(), sensors: [{ sourceName: 'Kitchen' }] }];
+const configured = () => [{ ...model.initialConfig(), ui: { ...model.initialConfig().ui, authMode: 'noauth' }, sensors: [{ sourceName: 'Kitchen' }] }];
 
 test('visible settings refresh every 30 seconds; a hidden tab cancels the timer and resumes immediately', async () => {
   const ui = settingsHarness(configured());
@@ -361,7 +361,7 @@ test('JSON Schema uses required arrays at object level and preserves layout requ
 
 test('fresh install uses a standalone schema form and scans the unsaved connection in the same modal', async () => {
   const available = { id: 'k', sourceName: 'Kitchen', uniqueId: 'k', temperatureC: 21 };
-  const ui = settingsHarness([], { standalone: true, sensors: [available] });
+  const ui = settingsHarness([], { standalone: true, sensors: [available, { id: 'b', sourceName: 'Bedroom', uniqueId: 'b', temperatureC: 19 }] });
   await ui.settle();
   assert.equal(ui.forms.length, 1);
   assert.equal(ui.shows.length, 0, 'do not depend on the native form being visible on a new install');
@@ -378,9 +378,8 @@ test('fresh install uses a standalone schema form and scans the unsaved connecti
   await ui.settle();
   assert.deepEqual(ui.requests[0].payload.ui, connection);
   assert.equal(ui.saveDisabled, false);
-  assert.equal(ui.element('choice').children.length, 1);
-  ui.element('choice').selectedIndex = 0;
-  ui.element('choice').events.change();
+  assert.equal(ui.element('choice').children.length, 2);
+  ui.element('all').events.click();
   await ui.click('add');
   assert.equal(ui.forms.length, 2);
   assert.equal(ui.forms[0].ended, true);
@@ -392,7 +391,7 @@ test('fresh install uses a standalone schema form and scans the unsaved connecti
   // A stale event from the retired form cannot remove the just-added sensor.
   ui.forms[0].change({ ...model.initialConfig(), ui: connection });
   await ui.settle();
-  assert.equal(ui.blocks[0].sensors.length, 1);
+  assert.equal(ui.blocks[0].sensors.length, 2);
 });
 
 test('existing configuration still uses the native schema even when standalone forms are supported', async () => {
@@ -413,5 +412,24 @@ test('new setup retries a failed draft update without creating a saved configura
   await ui.click('refresh');
   assert.equal(ui.forms.length, 1);
   assert.equal(ui.saveDisabled, false);
+  assert.equal(ui.saves, 0);
+});
+
+test('bulk selection skips configured sensors and deselects all without saving', async () => {
+  const ui = settingsHarness(configured(), { sensors: [
+    { id: 'k', sourceName: 'Kitchen', temperatureC: 21 },
+    { id: 'b', sourceName: 'Bedroom', temperatureC: 19 },
+    { id: 'l', sourceName: 'Lounge', temperatureC: 20 },
+  ] });
+  await ui.settle();
+  await ui.click('open');
+  assert.equal(ui.element('choice').children[0].children[0].disabled, true);
+  ui.element('all').events.click();
+  assert.equal(ui.element('add').disabled, false);
+  ui.element('none').events.click();
+  assert.equal(ui.element('add').disabled, true);
+  ui.element('all').events.click();
+  await ui.click('add');
+  assert.deepEqual(ui.blocks[0].sensors.map(s => s.sourceName), ['Kitchen', 'Bedroom', 'Lounge']);
   assert.equal(ui.saves, 0);
 });

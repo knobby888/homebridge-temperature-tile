@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Default new setups to Username & Password, explain required login details and prevent discovery with missing credentials.
+- Add multiple sensors in one operation with checkboxes, select all shown, deselect all and duplicate protection.
+- Allow ten minutes for beta npm tag verification.
+
 - Fix fresh installations: display the same connection, sensor and advanced settings immediately using Homebridge’s standalone schema form. Discover and add sensors using unsaved connection details, then save once.
 - Wait for pending connection edits before explicit sensor scans and preserve existing configurations, accessory identities, history and background polling. No automatic discovery or saving.
 

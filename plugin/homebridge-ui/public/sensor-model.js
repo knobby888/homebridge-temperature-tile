@@ -28,7 +28,7 @@
     return {
       platform: 'TempTile', name: 'Temperature Tile', connectionMode: 'ui_api', pollIntervalSeconds: 120,
       temperatureUnit: 'C',
-      ui: { host: '127.0.0.1', port: 8581, https: false, authMode: 'noauth' },
+      ui: { host: '127.0.0.1', port: 8581, https: false, authMode: 'credentials' },
       sensors: [],
     };
   }
@@ -53,6 +53,13 @@
     if (!result.entry) throw new Error(result.reason);
     return [{ ...config, sensors: [...entries(config), result.entry] }];
   }
+  function missingCredentials(config) {
+    return config?.connectionMode !== 'insecure_api' && config?.ui?.authMode === 'credentials' &&
+      (!String(config.ui.username || '').trim() || !String(config.ui.password || '').trim());
+  }
+  function addMany(blocks, selected, sensors) {
+    return selected.reduce((draft, sensor) => add(draft, sensor, sensors), blocks);
+  }
   function configuredStatus(config, sensors, failure) {
     return entries(config).map(entry => {
       const title = entry?.displayName || entry?.sourceName || 'Unnamed sensor';
@@ -75,5 +82,5 @@
   function connection(config) {
     return { connectionMode: config?.connectionMode || 'ui_api', ui: config?.ui, insecure: config?.insecure };
   }
-  return { matches, selection, add, configuredStatus, entries, connection, initialConfig, ensureDraft };
+  return { matches, selection, add, addMany, missingCredentials, configuredStatus, entries, connection, initialConfig, ensureDraft };
 });

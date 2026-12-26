@@ -21,20 +21,24 @@
   </div>
   <div id="tt-cards" aria-live="polite"></div>
   <p id="tt-message" role="status" class="small text-muted mt-2">Reading your configured sensors…</p>
-  <button type="button" id="tt-open" class="btn btn-primary btn-sm">Find sensors</button>
+  <p class="small mb-2"><strong>Step 1:</strong> Under Connection below, enter your Homebridge web interface username and password. Both are required unless you explicitly use No Auth or the Insecure API. Leave the default host and port if using the standard local Homebridge setup.</p>
+  <button type="button" id="tt-open" class="btn btn-primary btn-sm">Step 2: Find sensors</button>
   <div id="tt-picker" class="card mt-3" hidden>
     <div class="card-body">
       <div class="tt-heading">
-        <h6 class="m-0">Choose a temperature sensor</h6>
+        <h6 class="m-0">Step 3: Choose temperature sensors</h6>
         <button type="button" id="tt-close" class="btn btn-outline-secondary btn-sm">Close</button>
       </div>
       <label class="form-label mt-2" for="tt-search">Search sensors</label>
       <input class="form-control" id="tt-search" type="search" placeholder="Sensor or accessory name">
-      <label class="form-label mt-2" for="tt-choice">Available sources</label>
-      <select class="form-select" id="tt-choice" size="5" aria-describedby="tt-picker-message"></select>
+      <div class="mt-2 mb-2">
+        <button type="button" id="tt-all" class="btn btn-outline-secondary btn-sm">Select all shown</button>
+        <button type="button" id="tt-none" class="btn btn-outline-secondary btn-sm">Deselect all</button>
+      </div>
+      <div id="tt-choice" role="group" aria-label="Available sensors" style="max-height: 18rem; overflow: auto"></div>
       <p id="tt-picker-message" class="small text-muted mt-2" role="status"></p>
-      <button type="button" id="tt-add" class="btn btn-primary btn-sm" disabled>Add selected sensor</button>
-      <p class="small text-muted mt-2 mb-0">Only your selection is added to the draft. Use Homebridge Save to apply your changes.</p>
+      <button type="button" id="tt-add" class="btn btn-primary btn-sm" disabled>Add Selected Devices</button>
+      <p class="small text-muted mt-2 mb-0">Step 4: After adding your devices, click Homebridge Save once, then restart Homebridge or the affected child bridge when prompted.</p>
     </div>
   </div>
 </section>
