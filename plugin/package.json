@@ -1,8 +1,8 @@
 {
   "name": "homebridge-temperature-tile",
   "displayName": "Temperature Tile",
-  "version": "1.0.9",
-  "description": "Temperature Tile — local read-only Homebridge thermostat tiles for existing temperature sensors.",
+  "version": "1.0.10",
+  "description": "Temperature Tile \u2014 local read-only Homebridge thermostat tiles for existing temperature sensors.",
   "keywords": [
     "homebridge-plugin",
     "homekit",
