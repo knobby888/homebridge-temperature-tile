@@ -1,6 +1,6 @@
 # Temperature Tile
 
-> **Official package:** `homebridge-temperature-tile`. Current stable release: **1.0.8**.
+> **Official package:** `homebridge-temperature-tile`. Current stable release: **1.0.9**.
 
 [![npm stable version](https://img.shields.io/npm/v/homebridge-temperature-tile)](https://www.npmjs.com/package/homebridge-temperature-tile)
 
@@ -28,7 +28,7 @@ Temperature Tile is a Homebridge plugin that mirrors existing temperature sensor
 
 Only sensors explicitly enabled in your sensor list are mirrored.
 
-## What's new in 1.0.8
+## What's new in 1.0.9
 
 - Streamlined installation and configuration documentation.
 - Updated project metadata and security guidance. Sensor polling, settings and accessory identities are unchanged.
@@ -151,7 +151,7 @@ npm pack --dry-run
 ```
 
 - All development happens on `test`. Add changes under `## Unreleased` in `plugin/CHANGELOG.md` and leave `plugin/package.json` at the current stable version.
-- The test workflow validates the build, then publishes a sequential next-patch beta (for example, `1.0.9-beta.1`, `1.0.9-beta.2`) to the `beta` dist-tag only. The stable `latest` tag is not changed.
+- The test workflow validates the build, then publishes a sequential next-patch beta (for example, `1.0.10-beta.1`, `1.0.10-beta.2`) to the `beta` dist-tag only. The stable `latest` tag is not changed.
 - After testing, bump `plugin/package.json` to the next stable version, finalize the changelog entry for that version, and promote the tested changes to `main`. The stable workflow validates and publishes only to `latest`. Sync `test` to the released `main` before beginning another development cycle.
 - Approve any staged versions on npm if the registry requires maintainer review. A staged version is not live until its dist-tag is verified.
 - Only the `main` and `test` branches are used for releases. All updates use `homebridge-temperature-tile`.

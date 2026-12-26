@@ -1,6 +1,6 @@
 # Temperature Tile changelog
 
-## Unreleased
+## 1.0.9
 
 - Establish the official source repository with a clean history and source-only commits, including a privacy check before validation and publication.
 
