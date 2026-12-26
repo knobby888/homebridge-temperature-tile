@@ -167,7 +167,7 @@ export class HomebridgeSourceClient {
     const token = await this.ensureUiToken();
 
     let response = await fetch(`${baseUrl}/api/accessories`, {
-      headers: { Authorization: `Bearer ${token}` },
+      headers: { Authorization: `Bearer ${token}`, 'Cache-Control': 'no-cache, no-store' },
       signal: AbortSignal.timeout(10000),
     });
 
@@ -176,7 +176,7 @@ export class HomebridgeSourceClient {
       this.uiToken = null;
       const freshToken = await this.ensureUiToken();
       response = await fetch(`${baseUrl}/api/accessories`, {
-        headers: { Authorization: `Bearer ${freshToken}` },
+        headers: { Authorization: `Bearer ${freshToken}`, 'Cache-Control': 'no-cache, no-store' },
         signal: AbortSignal.timeout(10000),
       });
     }
@@ -219,6 +219,7 @@ export class HomebridgeSourceClient {
     }
 
     const results: DiscoveredTempSensor[] = [];
+    let unreadableTemperatures = 0;
     for (const svc of services) {
       const manufacturer = svc.accessoryInformation?.Manufacturer || '';
       // Never mirror our own generated accessories.
@@ -236,6 +237,7 @@ export class HomebridgeSourceClient {
 
       const tempC = toFiniteNumber(svc.values?.CurrentTemperature);
       if (tempC === undefined) {
+        unreadableTemperatures++;
         continue;
       }
 
@@ -265,7 +267,8 @@ export class HomebridgeSourceClient {
     }
 
     if (this.config.debugLogging) {
-      this.log.info('[Debug] UI API discovered %d temperature sensor(s)', results.length);
+      this.log.info('[Debug] UI API returned %d service(s), %d readable temperature sensor(s), %d temperature service(s) without a valid reading',
+        services.length, results.length, unreadableTemperatures);
     }
 
     return results;

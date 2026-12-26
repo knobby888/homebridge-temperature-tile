@@ -40,6 +40,8 @@ test('standard UI API uses local authenticated read-only requests, reuses the to
   assert.equal(requests[0].options.method, 'POST');
   assert.equal(requests[1].options.headers.Authorization, 'Bearer example-session');
   assert.equal(requests[1].options.method, undefined);
+  assert.equal(requests[1].options.headers['Cache-Control'], 'no-cache, no-store');
+  assert.equal(requests[2].options.headers['Cache-Control'], 'no-cache, no-store');
 });
 
 test('No Auth uses the UI endpoint and does not require direct accessory access', async t => {

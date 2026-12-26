@@ -1,6 +1,6 @@
 # Temperature Tile
 
-> **Official package:** `homebridge-temperature-tile`. Current stable release: **1.0.9**.
+> **Official package:** `homebridge-temperature-tile`. Current stable release: **1.0.10**.
 
 [![npm stable version](https://img.shields.io/npm/v/homebridge-temperature-tile)](https://www.npmjs.com/package/homebridge-temperature-tile)
 
@@ -28,10 +28,10 @@ Temperature Tile is a Homebridge plugin that mirrors existing temperature sensor
 
 Only sensors explicitly enabled in your sensor list are mirrored.
 
-## What's new in 1.0.9
+## What's new in 1.0.10
 
-- Streamlined installation and configuration documentation.
-- Updated project metadata and security guidance. Sensor polling, settings and accessory identities are unchanged.
+- Single-save first-time setup, clearer authentication instructions and multi-sensor selection.
+- Removes empty sensor placeholders when adding discovered sensors. Existing accessory identities are preserved.
 
 See the [changelog](https://github.com/knobby888/homebridge-temperature-tile/blob/main/plugin/CHANGELOG.md) for full release notes.
 
@@ -103,6 +103,12 @@ History is optional and disabled by default. In Temperature Tile settings, open 
 | Authentication | Source UI credentials | Source UI credentials |
 
 If the source Homebridge UI runs with authentication disabled, use **No Auth** instead. Prefer the UI REST API. The optional Insecure API and Hybrid choices require the source server to permit direct accessory access and are not needed for normal UI API operation. Do not expose Homebridge ports to the internet. The machine running Temperature Tile must be able to reach the source UI over your local network. The plugin connects to one source Homebridge server at a time; its child bridges are included when using the UI API.
+
+## After updating Temperature Tile
+
+If the child bridge restarts but no temperature readings appear, open Temperature Tile settings and select **Find sensors**. If your sensors are found but the running tiles are still unavailable, restart the **entire Homebridge service** once (not just the Temperature Tile child bridge). You do not need to delete accessories, reset the cache or re-enter your settings.
+
+Starting with 1.0.11-beta.1, the plugin retries empty or failed startup discovery up to three times before returning to your normal refresh interval. Cached tiles are kept and the log explains when a full Homebridge restart may help. No automatic service restart is performed.
 
 ## Pin a tile to Apple Home
 

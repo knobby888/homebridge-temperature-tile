@@ -205,3 +205,98 @@ test('Homebridge accessory errors are caught; the same cached tile is retried ne
   await platform.syncSensors();
   assert.deepEqual(updates, [accessory]);
 });
+
+test('empty startup responses retain cached tiles and a later reading completes startup once', async () => {
+  const { platform, accessory, logs, updates, removed } = setup({ sensors: [{ sourceName: 'Kitchen Temp' }] });
+  const timestamp = accessory.context.lastUpdatedAt;
+  const captured = [];
+  platform.history = { capture: async rows => captured.push(rows) };
+  platform.client.fetchTemperatureSensors = async () => [];
+  await platform.syncSensors();
+  assert.equal(platform.cachedAccessories.get(accessory.UUID), accessory);
+  assert.equal(accessory.context.lastUpdatedAt, timestamp);
+  assert.equal(removed.length, 0);
+  assert.equal(updates.length, 0);
+  assert.deepEqual(captured, [[]]);
+  assert.ok(!logs.some(log => log.message.startsWith('Startup complete:')));
+  platform.client.fetchTemperatureSensors = async () => [reading];
+  await platform.syncSensors();
+  await platform.syncSensors();
+  assert.deepEqual(updates, [accessory, accessory]);
+  assert.equal(logs.filter(log => log.message.startsWith('Startup complete:')).length, 1);
+  assert.equal(captured[1][0].temperatureC, 20);
+});
+
+test('startup retries three times then returns to the saved interval; full-restart hint logs once', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'setInterval'] });
+  const { platform, events, logs, accessory, removed } = setup({ sensors: [{ sourceName: 'Kitchen Temp' }], pollIntervalSeconds: 120 });
+  let calls = 0;
+  platform.client.fetchTemperatureSensors = async () => { calls++; return []; };
+  const advance = async ms => {
+    t.mock.timers.tick(ms);
+    await new Promise(resolve => setImmediate(resolve));
+  };
+  events.get('didFinishLaunching')();
+  await advance(3000);
+  assert.equal(calls, 1);
+  for (let i = 0; i < 3; i++) await advance(10000);
+  assert.equal(calls, 4);
+  assert.equal(logs.filter(log => log.message.includes('restart the entire Homebridge service')).length, 1);
+  assert.equal(removed.length, 0);
+  assert.equal(platform.cachedAccessories.get(accessory.UUID), accessory);
+  await advance(119999);
+  assert.equal(calls, 4);
+  await advance(1);
+  assert.equal(calls, 5);
+  assert.equal(logs.filter(log => log.message.includes('restart the entire Homebridge service')).length, 1);
+  events.get('shutdown')();
+  await advance(240000);
+  assert.equal(calls, 5);
+});
+
+test('startup recovery stops fast retries on success and cancels pending retry on shutdown', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'setInterval'] });
+  const { platform, events, logs, updates } = setup({ sensors: [{ sourceName: 'Kitchen Temp' }] });
+  let calls = 0;
+  platform.client.fetchTemperatureSensors = async () => ++calls === 1 ? [] : [reading];
+  const advance = async ms => {
+    t.mock.timers.tick(ms);
+    await new Promise(resolve => setImmediate(resolve));
+  };
+  events.get('didFinishLaunching')();
+  await advance(3000);
+  await advance(10000);
+  assert.equal(calls, 2);
+  assert.equal(updates.length, 1);
+  assert.ok(logs.some(log => log.message.startsWith('Startup complete: 1 active')));
+  await advance(10000);
+  assert.equal(calls, 2);
+  events.get('shutdown')();
+  await advance(240000);
+  assert.equal(calls, 2);
+  const retry = setup({ sensors: [{ sourceName: 'Kitchen Temp' }] });
+  retry.platform.client.fetchTemperatureSensors = async () => { calls++; return []; };
+  retry.events.get('didFinishLaunching')();
+  await advance(3000);
+  assert.equal(calls, 3);
+  retry.events.get('shutdown')();
+  await advance(10000);
+  assert.equal(calls, 3);
+});
+
+test('shutdown while startup poll is in flight does not schedule another poll', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'setInterval'] });
+  const { platform, events } = setup({ sensors: [{ sourceName: 'Kitchen Temp' }] });
+  let finish, calls = 0;
+  platform.client.fetchTemperatureSensors = async () => { calls++; return new Promise(resolve => { finish = resolve; }); };
+  events.get('didFinishLaunching')();
+  t.mock.timers.tick(3000);
+  assert.equal(calls, 1);
+  events.get('shutdown')();
+  finish([]);
+  await new Promise(resolve => setImmediate(resolve));
+  t.mock.timers.tick(240000);
+  assert.equal(calls, 1);
+  assert.equal(platform.startupTimer, undefined);
+  assert.equal(platform.pollTimer, undefined);
+});

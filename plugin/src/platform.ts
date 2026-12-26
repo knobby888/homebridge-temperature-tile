@@ -52,7 +52,8 @@ export class TempTilePlatform implements DynamicPlatformPlugin {
   private pollTimer?: NodeJS.Timeout;
   private syncInProgress = false;
   private startupSummaryLogged = false;
-  private startupConnectionFailureLogged = false;
+  private startupUnavailableAttempts = 0;
+  private shuttingDown = false;
 
   constructor(
     public readonly log: Logger,
@@ -110,16 +111,11 @@ export class TempTilePlatform implements DynamicPlatformPlugin {
         }
       }
       // Small initial delay lets sibling plugins & child bridges finish publishing sensors.
-      this.startupTimer = setTimeout(() => {
-        this.startupTimer = undefined;
-        void this.syncSensors();
-        this.pollTimer = setInterval(() => {
-          void this.syncSensors();
-        }, this.options.pollIntervalSeconds * 1000);
-      }, 3000);
+      this.scheduleStartupPoll(3000);
     });
 
     this.api.on('shutdown', () => {
+      this.shuttingDown = true;
       if (this.startupTimer) {
         clearTimeout(this.startupTimer);
         this.startupTimer = undefined;
@@ -129,6 +125,38 @@ export class TempTilePlatform implements DynamicPlatformPlugin {
         this.pollTimer = undefined;
       }
     });
+  }
+
+  // One poll at a time; the regular interval begins only after the short
+  // startup recovery window. Never restart Homebridge or change its settings.
+  private scheduleStartupPoll(delayMs: number): void {
+    this.startupTimer = setTimeout(async () => {
+      this.startupTimer = undefined;
+      await this.syncSensors();
+      if (this.shuttingDown) {
+        return;
+      }
+      if (!this.startupSummaryLogged && this.startupUnavailableAttempts > 0 && this.startupUnavailableAttempts <= 3) {
+        this.scheduleStartupPoll(Math.min(10_000, this.options.pollIntervalSeconds * 1000));
+      } else {
+        this.pollTimer = setInterval(() => {
+          void this.syncSensors();
+        }, this.options.pollIntervalSeconds * 1000);
+      }
+    }, delayMs);
+  }
+
+  private noteUnavailableStartup(reason: string): void {
+    if (this.startupSummaryLogged) {
+      return;
+    }
+    this.startupUnavailableAttempts++;
+    if (this.startupUnavailableAttempts === 1) {
+      this.log.warn('Startup live sensor check unavailable (%s); %d cached tile(s) retained. Retrying shortly.',
+        reason, this.cachedAccessories.size);
+    } else if (this.startupUnavailableAttempts === 4) {
+      this.log.warn('Temperature sensors are still unavailable after startup retries. Check Find sensors in Temperature Tile settings. If it finds sensors but tiles remain unavailable after an update, restart the entire Homebridge service, not just this child bridge. Cached tiles are retained; normal polling will continue.');
+    }
   }
 
   configureAccessory(accessory: PlatformAccessory): void {
@@ -236,11 +264,18 @@ export class TempTilePlatform implements DynamicPlatformPlugin {
       this.log.error('Unable to poll Homebridge sensors: %s', String(error));
       this.markStaleIfNeeded(new Set());
       void this.history?.capture([]);
-      if (!this.startupSummaryLogged && !this.startupConnectionFailureLogged) {
-        this.startupConnectionFailureLogged = true;
-        this.log.warn('Startup live sensor check unavailable; %d cached tile(s) retained. Retrying on the next poll.',
-          this.cachedAccessories.size);
-      }
+      this.noteUnavailableStartup('source request failed');
+      return;
+    }
+
+    // A successful HTTP response can still contain no readable temperature
+    // services, especially while Homebridge is recovering after an update.
+    // Do not announce startup success or reconcile the cache from that response.
+    if (!this.startupSummaryLogged && discovered.length === 0 &&
+        this.options.sensors.some(entry => entry.enabled !== false)) {
+      this.markStaleIfNeeded(new Set());
+      void this.history?.capture([]);
+      this.noteUnavailableStartup('no readable temperature sources');
       return;
     }
 

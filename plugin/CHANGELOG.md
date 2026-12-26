@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Retry empty or failed startup discovery up to three times at short intervals before resuming the configured polling interval. Keep cached tiles, settings and history intact; log startup completion only after a readable response when sensors are enabled.
+- Add a clear recovery hint for the child-bridge-only restart issue after upgrades, request uncached UI API responses and add debug service counts without exposing credentials.
+
+## 1.0.10
+
 - Remove empty sensor placeholders when adding discovered sensors, preserving existing named and ID-based selectors.
 
 - Default new setups to Username & Password, explain required login details and prevent discovery with missing credentials.
