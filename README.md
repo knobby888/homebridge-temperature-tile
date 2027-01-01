@@ -110,6 +110,10 @@ If the child bridge restarts but no temperature readings appear, open Temperatur
 
 Starting with 1.0.11-beta.1, the plugin retries empty or failed startup discovery up to three times before returning to your normal refresh interval. Cached tiles are kept and the log explains when a full Homebridge restart may help. No automatic service restart is performed.
 
+### Tile background (beta)
+
+Under **Temperature sensors**, choose **Tile Background** for each sensor. **Dark (default)** keeps the existing thermostat-off appearance; **Light (experimental)** requests an enabled but idle virtual thermostat, which may produce a lighter tile in Apple Home. Save and restart the child bridge. Temperature and humidity readings remain real, the target mirrors the reading, and no heating or cooling equipment is controlled. Apple Home determines the actual colour; the option does not guarantee a white background. Select Dark again to restore the original appearance. No accessory cache reset is required.
+
 ## Pin a tile to Apple Home
 
 1. Open the Apple Home app and locate the new tile in its room.

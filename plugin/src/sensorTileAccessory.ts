@@ -12,10 +12,12 @@ export interface TileAccessoryContext {
   lastTempC: number;
   lastHumidity?: number;
   lastUpdatedAt: number;
+  tileBackground?: 'dark' | 'light';
 }
 
 export class TempTileAccessory {
   private readonly primaryService: Service;
+  private lastTargetState?: number;
 
   constructor(
     private readonly platform: TempTilePlatform,
@@ -64,17 +66,10 @@ export class TempTileAccessory {
         }, 120);
       });
 
-    // Thermostat locked to OFF so it appears as a clean temperature tile on the Home main page.
-    this.primaryService
-      .getCharacteristic(Characteristic.CurrentHeatingCoolingState)
-      .updateValue(Characteristic.CurrentHeatingCoolingState.OFF);
-
+    // Both appearances are virtual and read-only. Light requests an enabled
+    // but idle thermostat; never claim that heating or cooling is active.
     this.primaryService
       .getCharacteristic(Characteristic.TargetHeatingCoolingState)
-      .setProps({
-        validValues: [Characteristic.TargetHeatingCoolingState.OFF],
-      })
-      .updateValue(Characteristic.TargetHeatingCoolingState.OFF)
       .onSet(async () => {
         this.snapBackThermostatState();
       });
@@ -153,18 +148,35 @@ export class TempTileAccessory {
     return Math.min(100, Math.max(-50, Number(currentTempC.toFixed(1))));
   }
 
-  private snapBackThermostatState(): void {
+  private syncThermostatState(): void {
     const { Characteristic } = this.platform;
-    setTimeout(() => {
-      this.primaryService.updateCharacteristic(
-        Characteristic.TargetHeatingCoolingState,
+    const target = this.accessory.context.tileBackground === 'light'
+      ? Characteristic.TargetHeatingCoolingState.HEAT
+      : Characteristic.TargetHeatingCoolingState.OFF;
+    const targetCharacteristic = this.primaryService.getCharacteristic(Characteristic.TargetHeatingCoolingState);
+    if (this.lastTargetState !== target) {
+      // Temporarily allow both the old cached state and the new state so HAP
+      // never sees a value outside its advertised range during migration.
+      targetCharacteristic.setProps({ validValues: [
         Characteristic.TargetHeatingCoolingState.OFF,
-      );
-      this.primaryService.updateCharacteristic(
-        Characteristic.CurrentHeatingCoolingState,
-        Characteristic.CurrentHeatingCoolingState.OFF,
-      );
-    }, 150);
+        Characteristic.TargetHeatingCoolingState.HEAT,
+        Characteristic.TargetHeatingCoolingState.COOL,
+        Characteristic.TargetHeatingCoolingState.AUTO,
+      ] });
+      targetCharacteristic.updateValue(target);
+      targetCharacteristic.setProps({ validValues: [target] });
+      this.lastTargetState = target;
+    } else {
+      targetCharacteristic.updateValue(target);
+    }
+    this.primaryService.updateCharacteristic(
+      Characteristic.CurrentHeatingCoolingState,
+      Characteristic.CurrentHeatingCoolingState.OFF,
+    );
+  }
+
+  private snapBackThermostatState(): void {
+    setTimeout(() => this.syncThermostatState(), 150);
   }
 
   private snapBackTargetTemperature(): void {
@@ -204,14 +216,7 @@ export class TempTileAccessory {
       Characteristic.TargetTemperature,
       this.getTargetTempValue(adjusted),
     );
-    this.primaryService.updateCharacteristic(
-      Characteristic.CurrentHeatingCoolingState,
-      Characteristic.CurrentHeatingCoolingState.OFF,
-    );
-    this.primaryService.updateCharacteristic(
-      Characteristic.TargetHeatingCoolingState,
-      Characteristic.TargetHeatingCoolingState.OFF,
-    );
+    this.syncThermostatState();
 
     if (this.platform.options.includeHumidity && humidity !== undefined) {
       const clampedHumidity = Math.min(100, Math.max(0, Math.round(humidity)));

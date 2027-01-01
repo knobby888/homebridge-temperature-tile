@@ -91,3 +91,25 @@ test('target snap back uses the newest sensor reading if a poll arrives during a
   await new Promise(resolve => setTimeout(resolve, 200));
   approx(await target.handleGetRequest(), 22.3);
 });
+
+test('light appearance requests an enabled idle thermostat and preserves read-only readings', async () => {
+  const { accessory, handler, service } = setup();
+  accessory.context.tileBackground = 'light';
+  handler.applyReading(24.1, 62);
+  const target = service.getCharacteristic(Characteristic.TargetHeatingCoolingState);
+  assert.deepEqual(target.props.validValues, [Characteristic.TargetHeatingCoolingState.HEAT]);
+  assert.equal(await target.handleGetRequest(), Characteristic.TargetHeatingCoolingState.HEAT);
+  assert.equal(await service.getCharacteristic(Characteristic.CurrentHeatingCoolingState).handleGetRequest(), Characteristic.CurrentHeatingCoolingState.OFF);
+  approx(await service.getCharacteristic(Characteristic.CurrentTemperature).handleGetRequest(), 24.1);
+  approx(await service.getCharacteristic(Characteristic.TargetTemperature).handleGetRequest(), 24.1);
+  assert.equal(await service.getCharacteristic(Characteristic.CurrentRelativeHumidity).handleGetRequest(), 62);
+  await service.getCharacteristic(Characteristic.TargetTemperature).handleSetRequest(30);
+  await new Promise(resolve => setTimeout(resolve, 200));
+  approx(await service.getCharacteristic(Characteristic.TargetTemperature).handleGetRequest(), 24.1);
+  await target.handleSetRequest(Characteristic.TargetHeatingCoolingState.HEAT);
+  accessory.context.tileBackground = 'dark';
+  handler.applyReading(24.2, 63);
+  await new Promise(resolve => setTimeout(resolve, 200));
+  assert.equal(await target.handleGetRequest(), Characteristic.TargetHeatingCoolingState.OFF);
+  assert.deepEqual(target.props.validValues, [Characteristic.TargetHeatingCoolingState.OFF]);
+});

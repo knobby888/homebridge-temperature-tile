@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Add an optional per-sensor Tile Background setting (Dark or experimental Light). Light requests an enabled, idle thermostat without controlling heating or changing readings, services or accessory identities. Apple Home determines the actual colour.
+
 - Retry empty or failed startup discovery up to three times at short intervals before resuming the configured polling interval. Keep cached tiles, settings and history intact; log startup completion only after a readable response when sensors are enabled.
 - Add a clear recovery hint for the child-bridge-only restart issue after upgrades, request uncached UI API responses and add debug service counts without exposing credentials.
 

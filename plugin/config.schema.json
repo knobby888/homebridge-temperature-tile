@@ -30,6 +30,16 @@
               "title": "Tile name (optional)",
               "type": "string"
             },
+            "tileBackground": {
+              "title": "Tile Background",
+              "type": "string",
+              "default": "dark",
+              "description": "Dark keeps the thermostat off. Light requests an enabled but idle thermostat; no heating is controlled. Apple Home decides the final colour.",
+              "oneOf": [
+                { "title": "Dark (default)", "enum": ["dark"] },
+                { "title": "Light (experimental)", "enum": ["light"] }
+              ]
+            },
             "enabled": {
               "title": "Enabled",
               "type": "boolean",
@@ -306,6 +316,7 @@
               "required": true
             },
             "sensors[].displayName",
+            { "key": "sensors[].tileBackground", "type": "select" },
             "sensors[].enabled",
             "sensors[].offsetC",
             "sensors[].uniqueId"

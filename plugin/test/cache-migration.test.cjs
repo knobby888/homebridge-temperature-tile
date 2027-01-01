@@ -272,3 +272,43 @@ test('failed registration is retried without keeping a phantom accessory', async
   assert.equal(next.instance.handlers.size, 1);
   assert.ok(next.registered[0].getService(Service.Thermostat));
 });
+
+test('switching tile background across restarts preserves cached UUID, thermostat and readings', async () => {
+  const old = platform('Thermostat');
+  await old.instance.syncSensors();
+  const cached = restore(old.registered[0]);
+  const service = cached.getService(Service.Thermostat);
+  const uuid = cached.UUID, timestamp = cached.context.lastUpdatedAt;
+  const light = platform('Thermostat', [{ ...selection[0], tileBackground: 'light' }]);
+  light.instance.configureAccessory(cached);
+  assert.equal(cached.UUID, uuid);
+  assert.equal(cached.getService(Service.Thermostat), service);
+  assert.equal(cached.context.lastUpdatedAt, timestamp);
+  assert.equal(service.getCharacteristic(Characteristic.TargetHeatingCoolingState).value, Characteristic.TargetHeatingCoolingState.HEAT);
+  assert.equal(service.getCharacteristic(Characteristic.CurrentHeatingCoolingState).value, Characteristic.CurrentHeatingCoolingState.OFF);
+  await light.instance.syncSensors();
+  assert.deepEqual(light.updated, [cached]);
+  assert.equal(light.registered.length, 0);
+  assert.equal(light.removed.length, 0);
+  const restored = restore(cached);
+  const darkService = restored.getService(Service.Thermostat);
+  const dark = platform('Thermostat', selection);
+  dark.instance.configureAccessory(restored);
+  assert.equal(restored.UUID, uuid);
+  assert.equal(restored.getService(Service.Thermostat), darkService);
+  assert.equal(darkService.getCharacteristic(Characteristic.TargetHeatingCoolingState).value, Characteristic.TargetHeatingCoolingState.OFF);
+  approx(darkService.getCharacteristic(Characteristic.CurrentTemperature).value, 21.4);
+  assert.equal(darkService.getCharacteristic(Characteristic.CurrentRelativeHumidity).value, 55);
+});
+
+test('new light tile and default dark tile use only the thermostat service', async () => {
+  for (const [tileBackground, expected] of [['light', Characteristic.TargetHeatingCoolingState.HEAT], [undefined, Characteristic.TargetHeatingCoolingState.OFF], ['invalid', Characteristic.TargetHeatingCoolingState.OFF]]) {
+    const next = platform('Thermostat', [{ ...selection[0], tileBackground }]);
+    await next.instance.syncSensors();
+    const accessory = next.registered[0];
+    const service = accessory.getService(Service.Thermostat);
+    assert.equal(service.getCharacteristic(Characteristic.TargetHeatingCoolingState).value, expected);
+    assert.equal(accessory.getService(Service.HeaterCooler), undefined);
+    assert.equal(service.isPrimaryService, true);
+  }
+});

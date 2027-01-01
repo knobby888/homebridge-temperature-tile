@@ -24,6 +24,7 @@ export interface SensorOverrideConfig {
   displayName?: string;
   enabled?: boolean;
   offsetC?: number;
+  tileBackground?: 'dark' | 'light';
 }
 
 export interface TempTilePlatformOptions {
@@ -174,6 +175,7 @@ export class TempTilePlatform implements DynamicPlatformPlugin {
       if (override && override.enabled !== false) {
         ctx.displayName = this.formatDisplayName(this.overrideName(override, ctx.sourceName));
       }
+      ctx.tileBackground = override?.tileBackground === 'light' ? 'light' : 'dark';
       this.handlers.set(cached.UUID, new TempTileAccessory(this, cached));
     } catch (error) {
       this.log.warn('Unable to restore cached temperature tile %s; will retry on the first poll: %s',
@@ -307,6 +309,7 @@ export class TempTilePlatform implements DynamicPlatformPlugin {
         existing.context.sourceName = sensor.sourceName;
         existing.context.accessoryName = sensor.accessoryName;
         existing.context.offsetC = offsetC;
+        existing.context.tileBackground = override.tileBackground === 'light' ? 'light' : 'dark';
         let handler = this.handlers.get(uuid);
         if (!handler) {
           // Incomplete older caches can only be initialised after a live reading.
@@ -329,6 +332,7 @@ export class TempTilePlatform implements DynamicPlatformPlugin {
           displayName,
           uniqueId: sensor.uniqueId,
           offsetC,
+          tileBackground: override.tileBackground === 'light' ? 'light' : 'dark',
           lastTempC: adjustedTempC,
           lastHumidity: sensor.humidity,
           lastUpdatedAt: Date.now(),
